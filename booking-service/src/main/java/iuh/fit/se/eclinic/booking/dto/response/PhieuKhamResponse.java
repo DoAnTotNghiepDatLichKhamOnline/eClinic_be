@@ -12,5 +12,13 @@ public record PhieuKhamResponse(String maPhieuKham, String maTraCuu, String link
         PhongKhamTomTatResponse phongKham, String lyDoKham, LocalDateTime ngayDat,
         BenhNhanPhieuKhamResponse benhNhan, NguoiGiamHoPhieuKhamResponse nguoiGiamHo,
         boolean canNguoiGiamHoDiCung, String lyDoHuy, boolean duocHuyDoi, LocalDateTime hanHuyDoi,
-        boolean canDoiLich, boolean daDoiBacSi) {
+        boolean canDoiLich, boolean daDoiBacSi, String maLuotKham, HoSoNguoiBenhPhieuKham hoSoNguoiBenh) {
+
+    /**
+     * Hồ sơ người bệnh của lượt khám, chỉ có sau khi khám xong (cùng lúc với {@code maLuotKham}).
+     *
+     * @param lienKet link trang hồ sơ người bệnh, cũng là nội dung QR hồ sơ
+     */
+    public record HoSoNguoiBenhPhieuKham(String maNguoiBenh, String maToken, String lienKet) {
+    }
 }

@@ -2,6 +2,7 @@ package iuh.fit.se.eclinic.identity.dulieumau;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import iuh.fit.se.eclinic.common.dulieumau.AnhMau;
 import iuh.fit.se.eclinic.common.entity.booking.HoSoBenhNhan;
+import iuh.fit.se.eclinic.common.entity.booking.SoDienThoaiHoSo;
 import iuh.fit.se.eclinic.common.entity.catalog.AnhBacSi;
 import iuh.fit.se.eclinic.common.entity.catalog.BacSi;
 import iuh.fit.se.eclinic.common.entity.catalog.ChuyenKhoa;
@@ -111,6 +113,7 @@ public class DuLieuMauServiceImpl implements DuLieuMauService {
                 hoSo.setDiaChi(mau.hoSo().diaChi());
                 hoSo.setTrangThaiLienKet(TrangThaiLienKet.DA_LIEN_KET);
                 entityManager.persist(hoSo);
+                entityManager.persist(SoDienThoaiHoSo.tao(hoSo, mau.soDienThoai(), LocalDateTime.now()));
                 soHoSo++;
             }
         }

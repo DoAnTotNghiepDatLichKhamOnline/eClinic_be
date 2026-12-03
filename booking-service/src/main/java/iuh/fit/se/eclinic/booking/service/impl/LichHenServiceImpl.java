@@ -1,12 +1,15 @@
 package iuh.fit.se.eclinic.booking.service.impl;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -27,16 +30,20 @@ import iuh.fit.se.eclinic.booking.repository.DanhGiaRepository;
 import iuh.fit.se.eclinic.booking.repository.HoSoBenhAnChiDocRepository;
 import iuh.fit.se.eclinic.booking.repository.LichHenRepository;
 import iuh.fit.se.eclinic.booking.service.HoSoBenhNhanService;
+import iuh.fit.se.eclinic.booking.service.HoSoNguoiBenhService;
 import iuh.fit.se.eclinic.booking.service.LichHenService;
 import iuh.fit.se.eclinic.booking.service.TaiKhoanService;
 import iuh.fit.se.eclinic.booking.util.KhoangNgay;
 import iuh.fit.se.eclinic.common.dto.TrangDuLieu;
 import iuh.fit.se.eclinic.common.entity.booking.HoSoBenhNhan;
 import iuh.fit.se.eclinic.common.entity.booking.LichHen;
+import iuh.fit.se.eclinic.common.entity.medical.HoSoBenhAn;
 import iuh.fit.se.eclinic.common.enums.TrangThaiLichHen;
 import iuh.fit.se.eclinic.common.exception.LoiKhongTimThay;
 import iuh.fit.se.eclinic.common.exception.LoiNghiepVu;
 import iuh.fit.se.eclinic.common.exception.MaLoi;
+import iuh.fit.se.eclinic.common.util.MaLuotKham;
+import iuh.fit.se.eclinic.common.util.MaNguoiBenh;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -51,6 +58,8 @@ public class LichHenServiceImpl implements LichHenService {
     private static final Pattern DANG_MA_TRA_CUU = Pattern.compile("(?i)ECL-\\d{8}-\\d{4,7}");
     /** Dạng của TokenNgauNhien.tao(), như PhieuKhamServiceImpl. */
     private static final Pattern DANG_MA_PHIEU_KHAM = Pattern.compile("[A-Za-z0-9_-]{43}");
+    /** Số lịch DA_XAC_NHAN từ hôm nay của 1 hồ sơ xét khi tra bằng mã người bệnh (hôm nay đứng đầu danh sách). */
+    private static final int SO_LICH_TOI_DA_KHI_CHON = 100;
 
     private final LichHenRepository lichHenRepository;
     private final HoSoBenhNhanService hoSoBenhNhanService;
@@ -60,6 +69,7 @@ public class LichHenServiceImpl implements LichHenService {
     private final LichHenMapper lichHenMapper;
     private final DanhGiaRepository danhGiaRepository;
     private final DanhGiaMapper danhGiaMapper;
+    private final HoSoNguoiBenhService hoSoNguoiBenhService;
 
     @Override
     public LichHen layTheoId(Long id) {
@@ -143,17 +153,58 @@ public class LichHenServiceImpl implements LichHenService {
     }
 
     @Override
-    public Optional<LichHen> timTheoMa(String ma) {
+    public Optional<LichHen> timTheoMa(String ma, Long idBacSi) {
         String maGon = boDuongDan(ma == null ? "" : ma.trim());
         if (DANG_MA_TRA_CUU.matcher(maGon).matches()) {
             return lichHenRepository.timTheoMaTraCuu(maGon.toUpperCase(Locale.ROOT));
         }
+        if (MaLuotKham.DANG.matcher(maGon).matches()) {
+            return lichHenRepository.timTheoMaLuotKham(maGon.toUpperCase(Locale.ROOT));
+        }
+        if (MaNguoiBenh.DANG.matcher(maGon).matches()) {
+            return hoSoNguoiBenhService.timTheoMa(maGon).flatMap(hoSo -> chonLichHen(hoSo.getId(), idBacSi));
+        }
         if (DANG_MA_PHIEU_KHAM.matcher(maGon).matches()) {
-            // Collation của cột không phân biệt hoa thường; mã phiếu khám phải khớp từng ký tự
-            return lichHenRepository.timTheoMaPhieuKham(maGon)
+            // 3 loại token cùng dạng: mã phiếu khám trước, rồi token QR hồ sơ, rồi mã sổ khám của 1 lượt.
+            // Collation của các cột không phân biệt hoa thường: token phải khớp từng ký tự
+            Optional<LichHen> theoPhieuKham = lichHenRepository.timTheoMaPhieuKham(maGon)
                     .filter(timThay -> timThay.getMaTokenPhieuKham().equals(maGon));
+            if (theoPhieuKham.isPresent()) {
+                return theoPhieuKham;
+            }
+            Optional<HoSoBenhNhan> hoSo = hoSoNguoiBenhService.timTheoMa(maGon);
+            if (hoSo.isPresent()) {
+                return chonLichHen(hoSo.get().getId(), idBacSi);
+            }
+            return hoSoBenhAnChiDocRepository.timTheoMaSoKham(maGon)
+                    .filter(benhAn -> maGon.equals(benhAn.getMaTokenSoKham()))
+                    .map(HoSoBenhAn::getLichHen);
         }
         return Optional.empty();
+    }
+
+    /**
+     * Lịch hẹn của hồ sơ khi tra bằng mã người bệnh: lịch DA_XAC_NHAN hôm nay có giờ khám gần lúc này nhất, rồi lịch
+     * DA_XAC_NHAN sắp tới sớm nhất, rồi lịch có giờ khám muộn nhất. Lịch DA_XAC_NHAN đọc từ đầu ngày hôm nay, sớm nhất
+     * trước, nên hồ sơ có rất nhiều lịch tương lai vẫn không mất lịch hôm nay.
+     */
+    private Optional<LichHen> chonLichHen(Long idHoSo, Long idBacSi) {
+        LocalDateTime bayGio = LocalDateTime.now();
+        LocalDate homNay = bayGio.toLocalDate();
+        List<LichHen> conHieuLuc = lichHenRepository.timCuaHoSoTuLuc(idHoSo, idBacSi, TrangThaiLichHen.DA_XAC_NHAN,
+                homNay.atStartOfDay(), Limit.of(SO_LICH_TOI_DA_KHI_CHON));
+        Optional<LichHen> homNayGanNhat = conHieuLuc.stream()
+                .filter(l -> l.getKhungGio().getGioBatDau().toLocalDate().equals(homNay))
+                .min(Comparator.comparing(
+                        (LichHen l) -> Math.abs(Duration.between(bayGio, l.getKhungGio().getGioBatDau()).toSeconds())));
+        if (homNayGanNhat.isPresent()) {
+            return homNayGanNhat;
+        }
+        Optional<LichHen> sapToi = conHieuLuc.stream()
+                .filter(l -> l.getKhungGio().getGioBatDau().isAfter(bayGio))
+                .findFirst();
+        return sapToi.isPresent() ? sapToi
+                : lichHenRepository.timCuaHoSoChoTraCuu(idHoSo, idBacSi, Limit.of(1)).stream().findFirst();
     }
 
     /** Máy quét QR trả cả link phiếu khám: lấy đoạn cuối đường dẫn, bỏ query và fragment. */

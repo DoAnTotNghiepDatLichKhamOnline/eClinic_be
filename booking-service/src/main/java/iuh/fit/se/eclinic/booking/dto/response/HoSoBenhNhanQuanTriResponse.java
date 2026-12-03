@@ -9,6 +9,7 @@ import iuh.fit.se.eclinic.common.enums.TrangThaiLienKet;
 /** Hồ sơ bệnh nhân cho quản trị viên đối chiếu / sửa: số CCCD KHÔNG che. */
 public record HoSoBenhNhanQuanTriResponse(
         Long id,
+        String maNguoiBenh,
         String cccd,
         String hoTen,
         LocalDate ngaySinh,

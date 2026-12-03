@@ -150,7 +150,7 @@ class XacThucControllerTest {
 
     private ResultActions guiDangKy(String email, String matKhau, String soDienThoai) throws Exception {
         String body = """
-                {"hoTen": "Nguyễn Văn A", "email": "%s", "matKhau": "%s", "soDienThoai": "%s"}
+                {"hoTen": "Nguyễn Văn A", "email": "%s", "matKhau": "%s", "soDienThoai": "%s", "ngaySinh": "1990-01-01"}
                 """.formatted(email, matKhau, soDienThoai);
         return mockMvc.perform(post(DANG_KY).contentType(MediaType.APPLICATION_JSON).content(body));
     }

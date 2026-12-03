@@ -48,11 +48,10 @@ public class NguoiThanDaLuuServiceImpl implements NguoiThanDaLuuService {
         nguoiThan.setHoTen(ChuanHoaTen.gon(benhNhan.hoTen()));
         nguoiThan.setNgaySinh(benhNhan.ngaySinh());
         nguoiThan.setGioiTinh(benhNhan.gioiTinh());
-        nguoiThan.setCccd(rongThanhNull(benhNhan.cccd()));
         nguoiThan.setSoDienThoai(benhNhan.soDienThoai());
         nguoiThan.setEmail(rongThanhNull(benhNhan.email()));
         nguoiThan.setDiaChi(rongThanhNull(benhNhan.diaChi()));
-        nguoiThan.setSoBaoHiemYTe(rongThanhNull(benhNhan.soBaoHiemYTe()));
+        // Đặt lịch không còn nhận CCCD / số BHYT: bản lưu có sẵn giữ giá trị cũ, bản mới để trống
 
         ganNguoiGiamHo(nguoiThan, event.nguoiGiamHo());
         nguoiThan.setLanDungCuoi(LocalDateTime.now());
@@ -99,12 +98,15 @@ public class NguoiThanDaLuuServiceImpl implements NguoiThanDaLuuService {
         nguoiThanDaLuuRepository.delete(nguoiThan);
     }
 
+    /** Người giám hộ không còn CCCD: CCCD đã lưu từ trước chỉ bị xoá khi bỏ hẳn người giám hộ. */
     private static void ganNguoiGiamHo(NguoiThanDaLuu nguoiThan, NguoiGiamHoRequest giamHo) {
         nguoiThan.setGiamHoHoTen(giamHo == null ? null : ChuanHoaTen.gon(giamHo.hoTen()));
         nguoiThan.setGiamHoQuanHe(giamHo == null ? null : giamHo.quanHe());
         nguoiThan.setGiamHoSoDienThoai(giamHo == null ? null : giamHo.soDienThoai());
-        nguoiThan.setGiamHoCccd(giamHo == null ? null : giamHo.cccd());
         nguoiThan.setGiamHoNgaySinh(giamHo == null ? null : giamHo.ngaySinh());
+        if (giamHo == null) {
+            nguoiThan.setGiamHoCccd(null);
+        }
     }
 
     private static NguoiThanDaLuuResponse toResponse(NguoiThanDaLuu nguoiThan) {

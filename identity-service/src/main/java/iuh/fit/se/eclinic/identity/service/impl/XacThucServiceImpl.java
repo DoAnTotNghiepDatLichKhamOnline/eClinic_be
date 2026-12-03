@@ -1,6 +1,7 @@
 package iuh.fit.se.eclinic.identity.service.impl;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,8 +41,11 @@ public class XacThucServiceImpl implements XacThucService {
     @Override
     @Transactional
     public TaiKhoanResponse dangKy(DangKyRequest request) {
-        String email = ChuanHoa.email(request.email());
+        String email = request.email() == null || request.email().isBlank() ? null : ChuanHoa.email(request.email());
         String soDienThoai = request.soDienThoai().trim();
+        if (email == null) {
+            return dangKyBangSoDienThoai(request, soDienThoai);
+        }
 
         TaiKhoan taiKhoan = taiKhoanRepository.findByEmail(email).orElse(null);
         if (taiKhoan == null) {
@@ -77,6 +81,30 @@ public class XacThucServiceImpl implements XacThucService {
         }
 
         guiLienKetXacThuc(taiKhoan);
+        return taiKhoanMapper.toResponse(taiKhoan);
+    }
+
+    /**
+     * Không email: không có gì để xác thực, tài khoản kích hoạt ngay và không gửi thư. Không có OTP nên quyền sở hữu SĐT
+     * chưa được chứng minh (chấp nhận theo kế hoạch); SĐT đã thuộc bất kỳ tài khoản nào, kể cả tài khoản đang chờ kích
+     * hoạt, thì từ chối (quản trị viên xoá được tài khoản chờ kích hoạt).
+     */
+    private TaiKhoanResponse dangKyBangSoDienThoai(DangKyRequest request, String soDienThoai) {
+        if (taiKhoanRepository.existsBySoDienThoai(soDienThoai)) {
+            throw new LoiNghiepVu(MaLoi.SO_DIEN_THOAI_DA_TON_TAI);
+        }
+        TaiKhoan taiKhoan = new TaiKhoan();
+        taiKhoan.setVaiTro(VaiTro.BENH_NHAN);
+        taiKhoan.setTrangThai(TrangThaiTaiKhoan.DA_KICH_HOAT);
+        taiKhoan.setNgonNgu(NgonNgu.hienTai());
+        ganThongTin(taiKhoan, request, soDienThoai);
+        // Flush ngay: 2 lần đăng ký cùng SĐT cùng lúc thì lần sau dừng ở uk_tai_khoan_so_dien_thoai
+        try {
+            taiKhoan = taiKhoanRepository.saveAndFlush(taiKhoan);
+        } catch (DataIntegrityViolationException e) {
+            throw new LoiNghiepVu(MaLoi.SO_DIEN_THOAI_DA_TON_TAI);
+        }
+        log.info("Đăng ký tài khoản mới bằng SĐT id={}, kích hoạt ngay", taiKhoan.getId());
         return taiKhoanMapper.toResponse(taiKhoan);
     }
 
@@ -122,8 +150,8 @@ public class XacThucServiceImpl implements XacThucService {
     private void ganThongTin(TaiKhoan taiKhoan, DangKyRequest request, String soDienThoai) {
         taiKhoan.setHoTen(request.hoTen().trim());
         taiKhoan.setSoDienThoai(soDienThoai);
-        // Chỉ lưu lời khai; booking-service liên kết hồ sơ bệnh nhân theo số này khi đăng nhập
-        taiKhoan.setCccdDangKy(request.cccd() == null || request.cccd().isBlank() ? null : request.cccd());
+        // Chỉ lưu lời khai; booking-service so họ tên + ngày sinh với hồ sơ cùng SĐT để liên kết khi đăng nhập
+        taiKhoan.setNgaySinh(request.ngaySinh());
         taiKhoan.setMatKhauHash(passwordEncoder.encode(request.matKhau()));
     }
 

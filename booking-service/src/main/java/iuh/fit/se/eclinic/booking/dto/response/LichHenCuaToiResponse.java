@@ -12,5 +12,5 @@ public record LichHenCuaToiResponse(String maPhieuKham, String maTraCuu, String 
         PhongKhamTomTatResponse phongKham, String hoTenBenhNhan, boolean laBanThan, String hoTenNguoiGiamHo,
         String lyDoKham, LocalDateTime ngayDat, NguoiDatLich nguoiDat, boolean thongTinKhacHoSo,
         String lyDoHuy, boolean duocHuyDoi, LocalDateTime hanHuyDoi, boolean canDoiLich,
-        boolean daDoiBacSi) {
+        boolean daDoiBacSi, String maLuotKham) {
 }

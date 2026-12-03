@@ -38,6 +38,7 @@ import iuh.fit.se.eclinic.common.entity.booking.LichHen;
 import iuh.fit.se.eclinic.common.entity.booking.LichSuCauHinh;
 import iuh.fit.se.eclinic.common.entity.booking.LichSuLichHen;
 import iuh.fit.se.eclinic.common.entity.booking.NguoiThanDaLuu;
+import iuh.fit.se.eclinic.common.entity.booking.SoDienThoaiHoSo;
 import iuh.fit.se.eclinic.common.entity.booking.SuKienThongBao;
 import iuh.fit.se.eclinic.common.entity.catalog.BacSi;
 import iuh.fit.se.eclinic.common.entity.catalog.ChuyenKhoa;
@@ -81,6 +82,7 @@ import iuh.fit.se.eclinic.common.enums.TrangThaiThuoc;
 import iuh.fit.se.eclinic.common.enums.TrangThaiYeuCau;
 import iuh.fit.se.eclinic.common.enums.VaiTro;
 import iuh.fit.se.eclinic.common.util.DanhMucIcd10;
+import iuh.fit.se.eclinic.common.util.MaLuotKham;
 import iuh.fit.se.eclinic.common.util.TokenNgauNhien;
 import iuh.fit.se.eclinic.identity.dulieumau.BenhSuMau.ChuoiBenh;
 import iuh.fit.se.eclinic.identity.dulieumau.BenhSuMau.ThuocKe;
@@ -387,6 +389,7 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
         hoSo.setDiaChi(DuLieuMauLon.diaChi(so));
         hoSo.setTrangThaiLienKet(taiKhoan == null ? TrangThaiLienKet.CHUA_LIEN_KET : TrangThaiLienKet.DA_LIEN_KET);
         entityManager.persist(hoSo);
+        entityManager.persist(SoDienThoaiHoSo.tao(hoSo, soDienThoai, LocalDateTime.now()));
         return hoSo;
     }
 
@@ -792,6 +795,10 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
             }
         }
         entityManager.persist(lichHen);
+        if (trangThai == TrangThaiLichHen.DA_HOAN_THANH) {
+            // Mã lượt khám suy từ id: id có ngay sau persist, lịch hẹn còn được quản lý nên lần flush sau ghi xuống
+            lichHen.setMaLuotKham(MaLuotKham.tu(lichHen.getId(), luot.gioBatDau().toLocalDate()));
+        }
 
         ghiLichSu(lichHen, kenh, taiKhoanBenhNhan, idTaiKhoanAdmin);
         return lichHen;

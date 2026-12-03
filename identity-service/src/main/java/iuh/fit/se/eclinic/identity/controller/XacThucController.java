@@ -16,6 +16,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import iuh.fit.se.eclinic.common.dto.PhanHoiApi;
+import iuh.fit.se.eclinic.common.enums.TrangThaiTaiKhoan;
 import iuh.fit.se.eclinic.common.exception.LoiNghiepVu;
 import iuh.fit.se.eclinic.common.exception.MaLoi;
 import iuh.fit.se.eclinic.identity.dto.request.DangKyRequest;
@@ -52,12 +53,14 @@ public class XacThucController {
     private final DoiEmailService doiEmailService;
     private final CookiePhien cookiePhien;
 
-    @Operation(summary = "Đăng ký tài khoản bệnh nhân, gửi liên kết kích hoạt qua email")
+    @Operation(summary = "Đăng ký tài khoản bệnh nhân bằng SĐT (bắt buộc) và ngày sinh; email không bắt buộc. Có email:"
+            + " trangThai CHO_XAC_NHAN, gửi liên kết kích hoạt. Không email: trangThai DA_KICH_HOAT, đăng nhập được ngay")
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public PhanHoiApi<TaiKhoanResponse> dangKy(@Valid @RequestBody DangKyRequest request) {
-        return PhanHoiApi.ok(xacThucService.dangKy(request),
-                "thanhCong.dangKy");
+        TaiKhoanResponse taiKhoan = xacThucService.dangKy(request);
+        return PhanHoiApi.ok(taiKhoan, taiKhoan.trangThai() == TrangThaiTaiKhoan.CHO_XAC_NHAN
+                ? "thanhCong.dangKy" : "thanhCong.dangKyKichHoatNgay");
     }
 
     @Operation(summary = "Kích hoạt tài khoản bằng token trong liên kết email")
@@ -74,7 +77,8 @@ public class XacThucController {
         return PhanHoiApi.ok(null, "thanhCong.guiLaiXacThuc");
     }
 
-    @Operation(summary = "Đăng nhập bằng email và mật khẩu: access token trong body, refresh token trong cookie")
+    @Operation(summary = "Đăng nhập bằng SĐT hoặc email (tenDangNhap, nhận cả trường cũ email) và mật khẩu: access token"
+            + " trong body, refresh token trong cookie")
     @PostMapping("/login")
     public ResponseEntity<PhanHoiApi<DangNhapResponse>> dangNhap(@Valid @RequestBody DangNhapRequest request,
             @RequestHeader(value = "User-Agent", required = false) String thongTinThietBi) {
@@ -115,10 +119,11 @@ public class XacThucController {
                 .body(PhanHoiApi.ok(null, "thanhCong.dangXuat"));
     }
 
-    @Operation(summary = "Gửi liên kết đặt lại mật khẩu qua email (luôn trả cùng 1 thông báo)")
+    @Operation(summary = "Gửi liên kết đặt lại mật khẩu tới email của tài khoản (tenDangNhap là SĐT hoặc email; tài khoản chưa có"
+            + " email thì không gửi được; luôn trả cùng 1 thông báo)")
     @PostMapping("/forgot-password")
     public PhanHoiApi<Void> quenMatKhau(@Valid @RequestBody QuenMatKhauRequest request) {
-        matKhauService.quenMatKhau(request.email());
+        matKhauService.quenMatKhau(request.tenDangNhap());
         return PhanHoiApi.ok(null, "thanhCong.quenMatKhau");
     }
 

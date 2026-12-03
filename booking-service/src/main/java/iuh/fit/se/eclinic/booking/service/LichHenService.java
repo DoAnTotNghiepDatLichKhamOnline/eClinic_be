@@ -31,8 +31,13 @@ public interface LichHenService {
     /** Chi tiết 1 lịch hẹn theo mã phiếu khám, chỉ với lịch tài khoản được xem (như {@link #lichHenCuaToi}). */
     LichHenChiTietCuaToiResponse chiTietCuaToi(Long idTaiKhoan, String maPhieuKham);
 
-    /** Tìm 1 lịch hẹn theo mã in trên phiếu khám, kèm mọi thứ danh sách của bác sĩ / quản trị viên hiển thị. */
-    Optional<LichHen> timTheoMa(String ma);
+    /**
+     * Tìm 1 lịch hẹn cho tra cứu của bác sĩ / quản trị viên, kèm mọi thứ danh sách hiển thị. {@code ma}: mã tra cứu
+     * ECL-…, mã lượt khám LK-…, mã phiếu khám, mã sổ khám, hoặc mã người bệnh BN… / token QR hồ sơ (cả link chứa các
+     * mã này). Mã người bệnh chọn 1 lịch hẹn của hồ sơ: lịch DA_XAC_NHAN hôm nay gần giờ hiện tại nhất, rồi lịch
+     * DA_XAC_NHAN sắp tới sớm nhất, rồi lịch gần nhất. {@code idBacSi} khác null: chỉ lịch hẹn của bác sĩ này.
+     */
+    Optional<LichHen> timTheoMa(String ma, Long idBacSi);
 
     /** Phòng khám đã đối chiếu giấy tờ của bệnh nhân: bỏ đánh dấu "cần đối chiếu" của lịch hẹn. */
     void danhDauDaDoiChieu(Long idLichHen);
