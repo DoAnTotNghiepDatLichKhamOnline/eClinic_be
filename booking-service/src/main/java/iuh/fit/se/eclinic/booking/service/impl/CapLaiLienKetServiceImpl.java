@@ -17,6 +17,7 @@ import iuh.fit.se.eclinic.booking.dto.response.LichHenTrongCaResponse;
 import iuh.fit.se.eclinic.booking.mapper.LichHenMapper;
 import iuh.fit.se.eclinic.booking.repository.HoSoBenhAnChiDocRepository;
 import iuh.fit.se.eclinic.booking.repository.LichHenRepository;
+import iuh.fit.se.eclinic.booking.repository.SoDienThoaiHoSoRepository;
 import iuh.fit.se.eclinic.booking.service.CapLaiLienKetService;
 import iuh.fit.se.eclinic.booking.service.GioiHanCapLaiLienKetService;
 import iuh.fit.se.eclinic.booking.service.LichSuLichHenService;
@@ -46,6 +47,7 @@ public class CapLaiLienKetServiceImpl implements CapLaiLienKetService {
     private static final int SO_LICH_HEN_TOI_DA = 50;
 
     private final LichHenRepository lichHenRepository;
+    private final SoDienThoaiHoSoRepository soDienThoaiHoSoRepository;
     private final HoSoBenhAnChiDocRepository hoSoBenhAnChiDocRepository;
     private final QuanLyCaService quanLyCaService;
     private final TaiKhoanService taiKhoanService;
@@ -107,11 +109,23 @@ public class CapLaiLienKetServiceImpl implements CapLaiLienKetService {
     }
 
     private CapLaiLienKetResponse capLai(LichHen lichHen, CapLaiLienKetRequest request, NguoiThucHien nguoi) {
+        String cccd = rongThanhNull(request.cccd());
+        String soDienThoai = rongThanhNull(request.soDienThoai());
+        if ((cccd == null) == (soDienThoai == null)) {
+            throw new LoiNghiepVu(MaLoi.DU_LIEU_KHONG_HOP_LE, "loi.DU_LIEU_KHONG_HOP_LE.cccdHoacSoDienThoai");
+        }
         LichHen hienHanh = hienHanh(lichHen);
-        if (!cccdKhop(hienHanh, request.cccd())) {
+        if (cccd != null && !cccdKhop(hienHanh, cccd)) {
             log.warn("Cấp lại liên kết lịch hẹn id={} bị từ chối: CCCD không khớp (người làm: {})", hienHanh.getId(),
                     nguoi.loai());
             throw new LoiNghiepVu(MaLoi.CCCD_KHONG_KHOP);
+        }
+        // SĐT: SĐT liên hệ của lịch hẹn, hoặc 1 SĐT của hồ sơ (lịch hẹn mới không có CCCD để đối chiếu)
+        if (soDienThoai != null && !soDienThoaiKhop(hienHanh, soDienThoai) && !soDienThoaiHoSoRepository
+                .existsByHoSoBenhNhanIdAndSoDienThoai(hienHanh.getHoSoBenhNhan().getId(), soDienThoai)) {
+            log.warn("Cấp lại liên kết lịch hẹn id={} bị từ chối: SĐT không khớp (người làm: {})", hienHanh.getId(),
+                    nguoi.loai());
+            throw new LoiNghiepVu(MaLoi.CCCD_KHONG_KHOP, "loi.CCCD_KHONG_KHOP.soDienThoai");
         }
         String maSoKham = hoSoBenhAnChiDocRepository.timMaSoKhamTheoLichHen(hienHanh.getId()).orElse(null);
         String lienKetSoKham = maSoKham == null ? null : soKhamProperties.lienKet(maSoKham);
@@ -176,6 +190,10 @@ public class CapLaiLienKetServiceImpl implements CapLaiLienKetService {
     private static boolean bang(String daLuu, String daNhap) {
         return daLuu != null && MessageDigest.isEqual(daLuu.getBytes(StandardCharsets.UTF_8),
                 daNhap.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String rongThanhNull(String chuoi) {
+        return chuoi == null || chuoi.isBlank() ? null : chuoi.trim();
     }
 
     private static LoiNghiepVu khongTimThay() {

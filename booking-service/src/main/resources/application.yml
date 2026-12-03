@@ -30,6 +30,10 @@ app:
       # Sổ khám bệnh bằng mã ngẫu nhiên: GET tóm tắt / mã QR, POST xem đầy đủ kèm 4 số cuối SĐT
       - GET /api/booking/so-kham/**
       - POST /api/booking/so-kham/**
+      # Hồ sơ người bệnh bằng mã người bệnh / token QR: GET tóm tắt / mã QR, POST xem đầy đủ (4 số cuối SĐT hoặc chủ
+      # hồ sơ đăng nhập: JWT tuỳ chọn vẫn được đọc trên đường dẫn công khai)
+      - GET /api/booking/ho-so-nguoi-benh/**
+      - POST /api/booking/ho-so-nguoi-benh/**
       # Ngày bệnh viện nghỉ cho lịch của trang đặt lịch
       - GET /api/booking/ngay-nghi
       # Khách mất link xin cấp lại: link chỉ gửi tới email của lịch hẹn, có giới hạn số lần

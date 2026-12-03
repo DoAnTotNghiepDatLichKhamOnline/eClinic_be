@@ -25,7 +25,7 @@ public class JwtService {
         return taoAccessToken(idTaiKhoan, email, vaiTro, null);
     }
 
-    /** Access token; {@code maPhien} null thì token không có claim "phien". */
+    /** Access token; {@code email} / {@code maPhien} null thì token không có claim "email" / "phien". */
     public String taoAccessToken(Long idTaiKhoan, String email, VaiTro vaiTro, String maPhien) {
         Instant bayGio = Instant.now();
         JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
@@ -33,9 +33,11 @@ public class JwtService {
                 .subject(String.valueOf(idTaiKhoan))
                 .issuedAt(bayGio)
                 .expiresAt(bayGio.plus(baoMatProperties.thoiHanAccessToken()))
-                .claim(JwtConfig.CLAIM_EMAIL, email)
                 .claim(JwtConfig.CLAIM_VAI_TRO, vaiTro.name());
-        // claim() không nhận giá trị null
+        // claim() không nhận giá trị null; tài khoản chỉ có số điện thoại thì không có email
+        if (email != null) {
+            claims.claim(JwtConfig.CLAIM_EMAIL, email);
+        }
         if (maPhien != null) {
             claims.claim(JwtConfig.CLAIM_PHIEN, maPhien);
         }

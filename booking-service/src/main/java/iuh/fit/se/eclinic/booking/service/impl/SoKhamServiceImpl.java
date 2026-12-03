@@ -45,12 +45,13 @@ public class SoKhamServiceImpl implements SoKhamService {
     @Override
     public SoKhamResponse xem(String maSoKham, String bonSoCuoi) {
         HoSoBenhAn benhAn = tim(maSoKham);
-        gioiHanXemSoKhamService.kiemTraKhoa(benhAn.getId());
+        String khoa = GioiHanXemSoKhamService.khoaSoKham(benhAn.getId());
+        gioiHanXemSoKhamService.kiemTraKhoa(khoa);
         if (!khopBonSoCuoi(benhAn.getLichHen(), bonSoCuoi)) {
-            gioiHanXemSoKhamService.ghiNhanSai(benhAn.getId());
+            gioiHanXemSoKhamService.ghiNhanSai(khoa);
             throw new LoiNghiepVu(MaLoi.SO_DIEN_THOAI_KHONG_KHOP, "loi.SO_DIEN_THOAI_KHONG_KHOP.soKham");
         }
-        gioiHanXemSoKhamService.xoa(benhAn.getId());
+        gioiHanXemSoKhamService.xoa(khoa);
         // Tải đơn thuốc, thuốc, ICD-10 vào chính hồ sơ đang giữ (cùng persistence context)
         hoSoBenhAnChiDocRepository.timTheoLichHenKemDonThuoc(List.of(benhAn.getLichHen().getId()));
         return soKhamMapper.toResponse(benhAn);

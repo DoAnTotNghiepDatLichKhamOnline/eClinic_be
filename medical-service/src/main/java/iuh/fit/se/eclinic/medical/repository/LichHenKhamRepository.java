@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 import iuh.fit.se.eclinic.common.entity.booking.LichHen;
+import iuh.fit.se.eclinic.common.enums.TrangThaiGopHoSo;
 import jakarta.persistence.LockModeType;
 
 /** Lịch hẹn (bảng của booking-service) cho việc khám bệnh. */
@@ -26,5 +27,16 @@ public interface LichHenKhamRepository extends Repository<LichHen, Long> {
             where l.bacSi.id = :idBacSi and l.hoSoBenhNhan.id = :idHoSoBenhNhan and l.khungGio.gioBatDau >= :gioKham
             """)
     boolean bacSiXemDuocLuotKham(Long idBacSi, Long idHoSoBenhNhan, LocalDateTime gioKham);
+
+    /**
+     * Hồ sơ có yêu cầu gộp (gop_ho_so_benh_nhan) ở trạng thái này do bác sĩ / quản trị viên nhập số CCCD: số CCCD đang chờ
+     * quản trị viên duyệt. Yêu cầu bệnh nhân tự nhập (TAI_KHOAN) không tính: số tự khai chưa được kiểm chứng.
+     */
+    @Query("""
+            select count(g) > 0 from GopHoSoBenhNhan g
+            where g.idHoSoBiGop = :idHoSoBenhNhan and g.trangThai = :trangThai
+              and g.loaiNguoiYeuCau <> iuh.fit.se.eclinic.common.enums.LoaiNguoiThucHien.TAI_KHOAN
+            """)
+    boolean coYeuCauGop(Long idHoSoBenhNhan, TrangThaiGopHoSo trangThai);
 
 }

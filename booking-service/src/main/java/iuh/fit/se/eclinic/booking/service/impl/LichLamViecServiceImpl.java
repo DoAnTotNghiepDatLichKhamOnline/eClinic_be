@@ -156,7 +156,7 @@ public class LichLamViecServiceImpl implements LichLamViecService {
     @Override
     public LichHenTrongCaResponse traCuuLichHen(Long idTaiKhoanBacSi, String ma) {
         Long idBacSi = idTaiKhoanBacSi == null ? null : taiKhoanService.layBacSiDangHoatDong(idTaiKhoanBacSi).getId();
-        return lichHenService.timTheoMa(ma)
+        return lichHenService.timTheoMa(ma, idBacSi)
                 .filter(timThay -> idBacSi == null || timThay.getBacSi().getId().equals(idBacSi))
                 .map(timThay -> lichHenMapper.toTrongCaResponse(timThay, idBacSi == null))
                 .orElseThrow(() -> new LoiNghiepVu(MaLoi.KHONG_TIM_THAY, "loi.KHONG_TIM_THAY.lichHenTheoMa"));

@@ -37,13 +37,16 @@ public class HoSoBenhNhanController {
         return PhanHoiApi.ok(hoSoBenhNhanService.xemCuaToi(idTaiKhoan));
     }
 
-    @Operation(summary = "Tạo hồ sơ bệnh nhân của tôi (khi chưa có) hoặc sửa thông tin; số CCCD không đổi được. Số CCCD"
-            + " đã có hồ sơ (đặt lịch như khách): khớp họ tên và ngày sinh hoặc SĐT thì liên kết ngay, không khớp thì trả"
-            + " trangThaiLienKet CHO_XAC_MINH")
+    @Operation(summary = "Tạo hồ sơ bệnh nhân của tôi (khi chưa có) hoặc sửa thông tin, số BHYT. Số CCCD đã ghi không đổi"
+            + " được; hồ sơ chưa có CCCD thì thêm được: số chưa thuộc hồ sơ nào thì ghi luôn, số đã thuộc hồ sơ khác thì không"
+            + " ghi mà gửi yêu cầu gộp chờ quản trị viên duyệt (cccdChoDuyet). Tạo mới bằng số CCCD đã có hồ sơ (đặt lịch như"
+            + " khách): khớp họ tên và ngày sinh hoặc SĐT thì liên kết ngay, không khớp thì trả trangThaiLienKet CHO_XAC_MINH")
     @PutMapping("/cua-toi")
     public PhanHoiApi<HoSoCuaToiResponse> luuCuaToi(@Valid @RequestBody HoSoCuaToiRequest request) {
-        return PhanHoiApi.ok(hoSoBenhNhanService.luuCuaToi(NguoiDungHienTai.layIdTaiKhoan(), request),
-                "thanhCong.luuHoSoBenhNhan");
+        HoSoCuaToiResponse ketQua = hoSoBenhNhanService.luuCuaToi(NguoiDungHienTai.layIdTaiKhoan(), request);
+        boolean cccdChoDuyet = ketQua.cccd() == null && ketQua.cccdChoDuyet() != null && request.cccd() != null
+                && !request.cccd().isBlank();
+        return PhanHoiApi.ok(ketQua, cccdChoDuyet ? "thanhCong.luuHoSoBenhNhanCccdChoDuyet" : "thanhCong.luuHoSoBenhNhan");
     }
 
 }

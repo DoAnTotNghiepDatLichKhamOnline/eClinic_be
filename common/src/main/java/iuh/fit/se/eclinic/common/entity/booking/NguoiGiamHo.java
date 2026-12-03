@@ -15,8 +15,9 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * Người giám hộ khai khi đặt lịch cho bệnh nhân dưới 18 tuổi: các cột giam_ho_* của lịch hẹn. Ghi cùng dòng lịch hẹn lúc
- * đặt; sau đó chỉ {@code NguoiGiamHoRepository.ghiNgaySinh} được ghi (cột {@code updatable = false}).
+ * Người giám hộ khai khi đặt lịch cho bệnh nhân dưới 18 tuổi: các cột giam_ho_* của lịch hẹn, ghi cùng dòng lịch hẹn lúc
+ * đặt rồi không đổi (cột {@code updatable = false}). Đặt lịch không nhận CCCD người giám hộ: {@link #cccd} do bác sĩ ghi
+ * lúc khám trẻ dưới 14 tuổi chưa có CCCD, bằng câu UPDATE riêng ({@code LichHenRepository.ghiCccdGiamHo}).
  */
 @Getter
 @Setter

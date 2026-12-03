@@ -41,8 +41,9 @@ import lombok.Setter;
 @AttributeOverride(name = "id", column = @Column(name = "id_lich_hen"))
 public class LichHen extends AuditableEntity {
 
+    // Chỉ gộp hồ sơ (GopHoSoBenhNhanServiceImpl) đổi cột này, bằng câu native.
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "id_ho_so_benh_nhan", nullable = false)
+    @JoinColumn(name = "id_ho_so_benh_nhan", nullable = false, updatable = false)
     private HoSoBenhNhan hoSoBenhNhan;
 
     /** Người giám hộ của lượt khám này, bắt buộc khi bệnh nhân dưới 18 tuổi; null = không có. */
@@ -127,6 +128,17 @@ public class LichHen extends AuditableEntity {
     /** Mã ngắn để đọc / gõ, dạng {@code ECL-<ngày khám yyyyMMdd>-<4 chữ số>}. */
     @Column(name = "ma_tra_cuu", nullable = false, unique = true, length = 20)
     private String maTraCuu;
+
+    /**
+     * Mã lượt khám, dạng {@code LK-<ngày khám yyyyMMdd>-<6 chữ số>} ({@code MaLuotKham}); ghi 1 lần khi bác sĩ ghi nhận
+     * kết quả khám, null trước đó. Không mở được gì một mình: chỉ tra trong hồ sơ người bệnh đã mở và ở màn hình nhân viên.
+     */
+    @Column(name = "ma_luot_kham", unique = true, length = 20)
+    private String maLuotKham;
+
+    /** Bệnh nhân khai có BHYT lúc đặt lịch; đổi lịch giữ giá trị của lịch cũ. */
+    @Column(name = "co_bao_hiem_y_te", nullable = false)
+    private boolean coBaoHiemYTe;
 
     /** Chuỗi ngẫu nhiên cho link/QR phiếu khám, không dùng id tuần tự. */
     @Column(name = "ma_token_phieu_kham", nullable = false, unique = true, length = 64)

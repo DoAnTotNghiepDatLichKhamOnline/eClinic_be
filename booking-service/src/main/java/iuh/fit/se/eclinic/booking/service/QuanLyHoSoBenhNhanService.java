@@ -5,6 +5,7 @@ import iuh.fit.se.eclinic.booking.dto.response.HoSoBenhNhanDongResponse;
 import iuh.fit.se.eclinic.booking.dto.response.HoSoBenhNhanQuanTriResponse;
 import iuh.fit.se.eclinic.booking.dto.response.LichHenTrongCaResponse;
 import iuh.fit.se.eclinic.common.dto.TrangDuLieu;
+import iuh.fit.se.eclinic.common.enums.LoaiNguoiThucHien;
 import iuh.fit.se.eclinic.common.enums.TrangThaiLienKet;
 
 /**
@@ -23,7 +24,14 @@ public interface QuanLyHoSoBenhNhanService {
     /** Ném KHONG_TIM_THAY nếu không có hồ sơ. */
     HoSoBenhNhanQuanTriResponse xem(Long id);
 
-    /** Sửa họ tên, ngày sinh, giới tính, SĐT, địa chỉ, số bảo hiểm y tế; điền số CCCD cho hồ sơ chưa có. */
-    HoSoBenhNhanQuanTriResponse sua(Long id, SuaHoSoBenhNhanRequest request, Long idNguoiSua);
+    /**
+     * Sửa họ tên, ngày sinh, giới tính, SĐT, địa chỉ, số bảo hiểm y tế; điền số CCCD cho hồ sơ chưa có. Số CCCD đã thuộc
+     * hồ sơ khác thì gộp hồ sơ này vào hồ sơ đó ({@link GopHoSoBenhNhanService#suaRoiGop}).
+     *
+     * @param loai      BAC_SI hoặc QUAN_TRI_VIEN
+     * @param idLichHen lịch hẹn bác sĩ đang khám; null khi quản trị viên sửa
+     */
+    KetQuaSuaHoSo sua(Long id, SuaHoSoBenhNhanRequest request, Long idNguoiSua, LoaiNguoiThucHien loai,
+            Long idLichHen);
 
 }

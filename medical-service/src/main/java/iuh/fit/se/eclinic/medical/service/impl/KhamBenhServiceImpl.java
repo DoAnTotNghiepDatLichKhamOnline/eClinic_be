@@ -23,10 +23,13 @@ import iuh.fit.se.eclinic.common.entity.medical.ChiTietDonThuoc;
 import iuh.fit.se.eclinic.common.entity.medical.HoSoBenhAn;
 import iuh.fit.se.eclinic.common.entity.medical.Icd10;
 import iuh.fit.se.eclinic.common.entity.medical.Thuoc;
+import iuh.fit.se.eclinic.common.enums.TrangThaiGopHoSo;
 import iuh.fit.se.eclinic.common.enums.TrangThaiLichHen;
 import iuh.fit.se.eclinic.common.enums.TruongBenhAn;
 import iuh.fit.se.eclinic.common.exception.LoiNghiepVu;
 import iuh.fit.se.eclinic.common.exception.MaLoi;
+import iuh.fit.se.eclinic.common.util.DinhDanhKhiKham;
+import iuh.fit.se.eclinic.common.util.MaLuotKham;
 import iuh.fit.se.eclinic.common.util.TokenNgauNhien;
 import iuh.fit.se.eclinic.medical.dto.request.BenhAnRequest;
 import iuh.fit.se.eclinic.medical.dto.request.DonThuocRequest;
@@ -78,6 +81,13 @@ public class KhamBenhServiceImpl implements KhamBenhService {
         if (lichHen.getKhungGio().getGioBatDau().toLocalDate().isAfter(LocalDate.now())) {
             throw new LoiNghiepVu(MaLoi.CHUA_DEN_NGAY_KHAM);
         }
+        // Đặt lịch không nhận CCCD / số BHYT: bác sĩ phải ghi đủ giấy tờ (DinhDanhKhiKham) rồi mới hoàn thành khám
+        List<DinhDanhKhiKham.Thieu> thieu = DinhDanhKhiKham.conThieu(lichHen, lichHenKhamRepository
+                .coYeuCauGop(lichHen.getHoSoBenhNhan().getId(), TrangThaiGopHoSo.CHO_DUYET));
+        if (!thieu.isEmpty()) {
+            throw new LoiNghiepVu(MaLoi.THIEU_DINH_DANH_BENH_NHAN,
+                    "loi.THIEU_DINH_DANH_BENH_NHAN." + thieu.get(0).bienThe());
+        }
         HoSoBenhAn benhAn = new HoSoBenhAn();
         benhAn.setLichHen(lichHen);
         benhAn.setHoSoBenhNhan(lichHen.getHoSoBenhNhan());
@@ -85,7 +95,9 @@ public class KhamBenhServiceImpl implements KhamBenhService {
         benhAn.setMaTokenSoKham(TokenNgauNhien.tao());
         ganNoiDung(benhAn, request);
         hoSoBenhAnRepository.saveAndFlush(benhAn);
-        // Ngoại lệ có chủ đích: chỉ đổi trạng thái lịch hẹn, cùng transaction với hồ sơ bệnh án
+        // Ngoại lệ có chủ đích: chỉ đổi trạng thái lịch hẹn và gán mã lượt khám, cùng transaction với hồ sơ bệnh án.
+        // Mã suy từ id lịch hẹn (dòng đang khoá) nên nhiều lượt hoàn thành cùng lúc không trùng mã
+        lichHen.setMaLuotKham(MaLuotKham.tu(lichHen.getId(), lichHen.getKhungGio().getGioBatDau().toLocalDate()));
         lichHen.chuyenTrangThai(TrangThaiLichHen.DA_HOAN_THANH);
         log.info("Bác sĩ id={} ghi nhận kết quả khám cho lịch hẹn id={}", bacSi.getId(), idLichHen);
         return benhAnMapper.toResponse(benhAn, lichHen);

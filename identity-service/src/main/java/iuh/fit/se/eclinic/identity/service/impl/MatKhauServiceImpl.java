@@ -23,7 +23,6 @@ import iuh.fit.se.eclinic.identity.service.MatKhauService;
 import iuh.fit.se.eclinic.identity.service.RefreshTokenService;
 import iuh.fit.se.eclinic.identity.service.TaiKhoanService;
 import iuh.fit.se.eclinic.identity.service.TokenLienKetService;
-import iuh.fit.se.eclinic.identity.util.ChuanHoa;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -49,10 +48,12 @@ public class MatKhauServiceImpl implements MatKhauService {
 
     @Override
     @Transactional
-    public void quenMatKhau(String email) {
-        // Chưa hết thời gian chờ thì im lặng không gửi (không báo 429: 429 sẽ lộ email nào có tài khoản)
-        taiKhoanRepository.findByEmail(ChuanHoa.email(email))
+    public void quenMatKhau(String tenDangNhap) {
+        // Chưa hết thời gian chờ thì im lặng không gửi (không báo 429: 429 sẽ lộ SĐT / email nào có tài khoản).
+        // Liên kết chỉ đi tới email của tài khoản: tài khoản chỉ có SĐT không đặt lại mật khẩu được (giới hạn đã nêu)
+        taiKhoanRepository.timTheoTenDangNhap(tenDangNhap)
                 .filter(tk -> tk.getTrangThai() == TrangThaiTaiKhoan.DA_KICH_HOAT)
+                .filter(tk -> tk.getEmail() != null)
                 .filter(tk -> tokenLienKetService.giuCho(tk.getId(), MucDichLienKet.DAT_LAI_MAT_KHAU,
                         lienKetProperties.thoiGianChoGuiLai()))
                 .ifPresent(tk -> {
@@ -86,7 +87,7 @@ public class MatKhauServiceImpl implements MatKhauService {
         taiKhoan.setPhaiDoiMatKhau(false);
         // revokeAllByTaiKhoanId flush trước rồi mới clear persistence context, nên mật khẩu mới không bị mất
         int soPhien = refreshTokenService.thuHoiTatCaCuaTaiKhoan(idTaiKhoan);
-        gioiHanDangNhapService.xoa(taiKhoan.getEmail());
+        gioiHanDangNhapService.xoa(GioiHanDangNhapService.khoaTaiKhoan(idTaiKhoan));
         // Yêu cầu đổi email đang chờ (nếu có) được tạo bằng mật khẩu cũ: huỷ
         tokenLienKetService.huy(idTaiKhoan, MucDichLienKet.DOI_EMAIL);
         eventPublisher.publishEvent(new EmailDoiMatKhauEvent(taiKhoan.getEmail(), taiKhoan.getHoTen(),
@@ -109,7 +110,7 @@ public class MatKhauServiceImpl implements MatKhauService {
         taiKhoan.setPhaiDoiMatKhau(false);
         // UPDATE thu hồi flush trước rồi mới clear persistence context, nên mật khẩu mới không bị mất
         int soPhien = refreshTokenService.thuHoiCacPhienKhac(idTaiKhoan, maPhienHienTai);
-        gioiHanDangNhapService.xoa(taiKhoan.getEmail());
+        gioiHanDangNhapService.xoa(GioiHanDangNhapService.khoaTaiKhoan(idTaiKhoan));
         // Đổi mật khẩu vì nhận thông báo "có yêu cầu đổi email": liên kết đổi email phải chết theo
         tokenLienKetService.huy(idTaiKhoan, MucDichLienKet.DOI_EMAIL);
         eventPublisher.publishEvent(new EmailDoiMatKhauEvent(taiKhoan.getEmail(), taiKhoan.getHoTen(),

@@ -74,7 +74,8 @@ public class QuanTriLichHenController {
     }
 
     @Operation(summary = "Đặt lịch thay người gọi tổng đài / người đến quầy: cùng form và quy tắc với khách đặt (khung"
-            + " giờ, CCCD, người giám hộ, giới hạn theo hồ sơ và SĐT), không giới hạn theo IP; kênh HOTLINE, nhật ký ghi"
+            + " giờ, người giám hộ, giới hạn theo hồ sơ và SĐT; hồ sơ nhận theo SĐT + họ tên + ngày sinh), không giới hạn"
+            + " theo IP; kênh HOTLINE, nhật ký ghi"
             + " quản trị viên. Có email thì phiếu khám được gửi tới đó theo ngonNgu (mặc định VI). Trả id lịch hẹn và"
             + " phiếu khám (kèm mã phiếu khám, chỉ ở phản hồi này) để in hoặc mở mã QR")
     @PostMapping
@@ -84,7 +85,9 @@ public class QuanTriLichHenController {
                 "thanhCong.datLichHotline");
     }
 
-    @Operation(summary = "Tra 1 lịch hẹn theo mã tra cứu ngắn (ECL-...) hoặc mã phiếu khám")
+    @Operation(summary = "Tra 1 lịch hẹn theo mã tra cứu ngắn (ECL-...), mã lượt khám (LK-...), mã phiếu khám, mã sổ"
+            + " khám, mã người bệnh (BN...) / token QR hồ sơ, hoặc link chứa các mã này. Mã người bệnh: lịch đã xác nhận"
+            + " hôm nay, rồi lịch sắp tới, rồi lịch gần nhất của người bệnh đó")
     @GetMapping("/tra-cuu")
     public PhanHoiApi<LichHenTrongCaResponse> traCuu(@RequestParam String ma) {
         return PhanHoiApi.ok(lichLamViecService.traCuuLichHen(null, ma));
@@ -127,8 +130,10 @@ public class QuanTriLichHenController {
     }
 
     @Operation(summary = "Cấp lại liên kết phiếu khám (PAT-03) cho người đã mất link, dùng lại mã cũ, luôn cho lịch hẹn hiện"
-            + " hành của chuỗi đổi lịch (chọn lịch cũ đã đổi thì được lịch mới nhất). cccd = CCCD trên giấy tờ người đó"
-            + " xuất trình: của bệnh nhân hoặc người giám hộ trên lịch hẹn, sai -> 403 CCCD_KHONG_KHOP. cachGui=EMAIL: gửi"
+            + " hành của chuỗi đổi lịch (chọn lịch cũ đã đổi thì được lịch mới nhất). Nhập đúng 1 trong 2 (cả 2 hoặc không"
+            + " có -> 400): cccd = CCCD trên giấy tờ người đó"
+            + " xuất trình (của bệnh nhân hoặc người giám hộ trên lịch hẹn), hoặc soDienThoai = SĐT liên hệ của lịch hẹn / 1"
+            + " SĐT của hồ sơ; sai -> 403 CCCD_KHONG_KHOP. cachGui=EMAIL: gửi"
             + " tới email của lịch hẹn, trả địa chỉ đã che; không có email -> 409 KHONG_CO_EMAIL_NHAN. cachGui=MAN_HINH:"
             + " trả maPhieuKham + link (và maSoKham + link nếu đã khám) để mở QR qua /phieu-kham/{ma}/qr, /so-kham/{ma}/qr."
             + " Ghi nhật ký CAP_LAI_LIEN_KET")

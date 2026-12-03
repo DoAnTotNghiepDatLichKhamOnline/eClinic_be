@@ -20,6 +20,7 @@ import iuh.fit.se.eclinic.booking.dto.response.NguoiGiamHoPhieuKhamResponse;
 import iuh.fit.se.eclinic.booking.dto.response.PhieuKhamResponse;
 import iuh.fit.se.eclinic.booking.service.CauHinhService;
 import iuh.fit.se.eclinic.booking.util.CheThongTin;
+import iuh.fit.se.eclinic.common.config.SoKhamProperties;
 import iuh.fit.se.eclinic.common.entity.booking.HoSoBenhNhan;
 import iuh.fit.se.eclinic.common.entity.booking.LichHen;
 import iuh.fit.se.eclinic.common.entity.booking.NguoiGiamHo;
@@ -38,6 +39,7 @@ public class LichHenMapper {
     private final CaKhamMapper caKhamMapper;
     private final PhieuKhamProperties phieuKhamProperties;
     private final CauHinhService cauHinhService;
+    private final SoKhamProperties soKhamProperties;
 
     /** Hạn chót bệnh nhân hủy / đổi lịch trên hệ thống: giờ khám trừ cấu hình {@code huyDoiTruocToiThieuPhut}. */
     public LocalDateTime hanHuyDoi(LichHen lichHen) {
@@ -84,7 +86,7 @@ public class LichHenMapper {
                 lichHen.getLyDoKham(), lichHen.getNgayTao(), nguoiDat,
                 laBanThan && lichHen.isCanDoiChieu(), lichHen.getLyDoHuy(),
                 conHuyDoiDuoc(lichHen) && (laBanThan || nguoiDat == NguoiDatLich.TOI), hanHuyDoi(lichHen),
-                canDoiLich(lichHen), daDoiBacSi(lichHen));
+                canDoiLich(lichHen), daDoiBacSi(lichHen), lichHen.getMaLuotKham());
     }
 
     /** Chi tiết 1 lịch hẹn cho tài khoản được xem lịch đó. */
@@ -133,7 +135,17 @@ public class LichHenMapper {
                 caKhamMapper.toPhongKhamTomTat(lichHen.getPhongKham()), lichHen.getLyDoKham(), lichHen.getNgayTao(),
                 benhNhan, nguoiGiamHo == null ? null : toNguoiGiamHoPhieuKham(lichHen, nguoiGiamHo),
                 nguoiGiamHo != null, lichHen.getLyDoHuy(), conHuyDoiDuoc(lichHen), hanHuyDoi(lichHen),
-                canDoiLich(lichHen), daDoiBacSi(lichHen));
+                canDoiLich(lichHen), daDoiBacSi(lichHen), lichHen.getMaLuotKham(), toHoSoNguoiBenhPhieuKham(lichHen));
+    }
+
+    /** Hồ sơ người bệnh trên phiếu khám: chỉ khi lượt đã khám xong (đã có mã lượt khám). */
+    private PhieuKhamResponse.HoSoNguoiBenhPhieuKham toHoSoNguoiBenhPhieuKham(LichHen lichHen) {
+        if (lichHen.getMaLuotKham() == null) {
+            return null;
+        }
+        HoSoBenhNhan hoSo = lichHen.getHoSoBenhNhan();
+        return new PhieuKhamResponse.HoSoNguoiBenhPhieuKham(hoSo.getMaNguoiBenh(), hoSo.getMaTokenNguoiBenh(),
+                soKhamProperties.lienKetHoSo(hoSo.getMaTokenNguoiBenh()));
     }
 
     /** Giờ bắt đầu khung 1 giờ chứa lượt khám của lịch hẹn. */
@@ -182,7 +194,8 @@ public class LichHenMapper {
                         lichHen.getNgaySinhDaNhap(), lichHen.getGioiTinhDaNhap(), lichHen.getHoTenGiamHoDaNhap()),
                 lichHen.getLyDoHuy(), canDoiLich(lichHen), lichHen.getKenhDat(),
                 kemBacSi ? new LichHenTrongCaResponse.ChuyenKhoa(lichHen.getBacSi().getChuyenKhoa().getId(),
-                        lichHen.getBacSi().getChuyenKhoa().ten(NgonNgu.hienTai())) : null);
+                        lichHen.getBacSi().getChuyenKhoa().ten(NgonNgu.hienTai())) : null,
+                lichHen.getMaLuotKham());
     }
 
     /** Ca khám đã bị hủy và lịch hẹn còn hiệu lực: bệnh nhân phải đổi sang khung giờ khác (hoặc hủy). */

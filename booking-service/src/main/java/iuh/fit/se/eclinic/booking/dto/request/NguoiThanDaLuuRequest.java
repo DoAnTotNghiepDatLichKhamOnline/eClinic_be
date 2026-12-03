@@ -32,7 +32,7 @@ public record NguoiThanDaLuuRequest(
         @Size(max = 255, message = "{kiemTra.email.toiDa}")
         String email,
 
-        @Size(max = 50, message = "{kiemTra.soTheBaoHiemYTe.toiDa}")
+        @Size(max = 15, message = "{kiemTra.soTheBaoHiemYTe.toiDa}")
         String soBaoHiemYTe,
 
         @Size(max = 500, message = "{kiemTra.diaChi.toiDa}")
