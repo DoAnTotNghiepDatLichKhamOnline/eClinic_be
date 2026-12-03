@@ -61,6 +61,8 @@ app:
     # Nhập sai 4 số cuối SĐT đủ số lần này thì sổ khám bị khoá xem trong khoa-sau
     so-lan-sai-toi-da: 5
     khoa-sau: 15m
+    # Link hồ sơ người bệnh (cũng là nội dung QR hồ sơ) = frontend-url + duong-dan-ho-so + mã token người bệnh
+    duong-dan-ho-so: /ho-so/
   # Kho ảnh Cloudinary; thiếu 1 trong 3 khoá thì API tải ảnh trả 503, service vẫn chạy
   cloudinary:
     # KHÔNG đặt "bat" ở đây: file import đè lên application.yml của service

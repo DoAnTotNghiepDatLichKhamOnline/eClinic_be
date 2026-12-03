@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -45,6 +46,7 @@ class DangNhapGoogleServiceTest extends KiemThuTichHop {
 
     private static final String MAT_KHAU = "123456";
     private static final String THIET_BI = "JUnit/5 (test)";
+    private static final LocalDate NGAY_SINH = LocalDate.of(1990, 1, 1);
 
     @Autowired DangNhapGoogleService dangNhapGoogleService;
     @Autowired DangNhapService dangNhapService;
@@ -95,7 +97,7 @@ class DangNhapGoogleServiceTest extends KiemThuTichHop {
         String email = gmailMoi();
         String soDienThoai = "09" + String.format("%08d", ThreadLocalRandom.current().nextInt(100_000_000));
         // Kẻ xấu đăng ký trước bằng email của nạn nhân
-        xacThucService.dangKy(new DangKyRequest("Kẻ chiếm trước", email, MAT_KHAU, soDienThoai, null));
+        xacThucService.dangKy(new DangKyRequest("Kẻ chiếm trước", email, MAT_KHAU, soDienThoai, NGAY_SINH));
         List<EmailXacThucEvent> events = applicationEvents.stream(EmailXacThucEvent.class).toList();
         String tokenKichHoat = events.get(events.size() - 1).token();
 

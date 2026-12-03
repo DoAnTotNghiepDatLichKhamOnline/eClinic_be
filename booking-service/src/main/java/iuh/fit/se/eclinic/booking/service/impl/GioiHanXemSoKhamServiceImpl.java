@@ -19,8 +19,7 @@ public class GioiHanXemSoKhamServiceImpl implements GioiHanXemSoKhamService {
     private final SoKhamProperties soKhamProperties;
 
     @Override
-    public void kiemTraKhoa(Long idHoSoBenhAn) {
-        String khoa = khoa(idHoSoBenhAn);
+    public void kiemTraKhoa(String khoa) {
         long soLanSai;
         long conLaiGiay;
         try {
@@ -32,7 +31,7 @@ public class GioiHanXemSoKhamServiceImpl implements GioiHanXemSoKhamService {
             Long ttl = redisTemplate.getExpire(khoa);
             conLaiGiay = ttl == null || ttl <= 0 ? soKhamProperties.khoaSau().toSeconds() : ttl;
         } catch (RuntimeException ex) {
-            log.warn("Không đọc được số lần nhập sai sổ khám trên Redis, bỏ qua giới hạn: {}", ex.getMessage());
+            log.warn("Không đọc được số lần nhập sai khi xem hồ sơ trên Redis, bỏ qua giới hạn: {}", ex.getMessage());
             return;
         }
         // Làm tròn lên: còn 61 giây thì báo 2 phút
@@ -41,8 +40,7 @@ public class GioiHanXemSoKhamServiceImpl implements GioiHanXemSoKhamService {
     }
 
     @Override
-    public void ghiNhanSai(Long idHoSoBenhAn) {
-        String khoa = khoa(idHoSoBenhAn);
+    public void ghiNhanSai(String khoa) {
         try {
             Long soLan = redisTemplate.opsForValue().increment(khoa);
             // TTL < 0: INCR xong mà chưa kịp EXPIRE (service chết giữa chừng) thì đặt lại, tránh khoá mãi không hết hạn
@@ -50,21 +48,17 @@ public class GioiHanXemSoKhamServiceImpl implements GioiHanXemSoKhamService {
                 redisTemplate.expire(khoa, soKhamProperties.khoaSau());
             }
         } catch (RuntimeException ex) {
-            log.warn("Không đếm được lần nhập sai sổ khám trên Redis, bỏ qua giới hạn: {}", ex.getMessage());
+            log.warn("Không đếm được lần nhập sai khi xem hồ sơ trên Redis, bỏ qua giới hạn: {}", ex.getMessage());
         }
     }
 
     @Override
-    public void xoa(Long idHoSoBenhAn) {
+    public void xoa(String khoa) {
         try {
-            redisTemplate.delete(khoa(idHoSoBenhAn));
+            redisTemplate.delete(khoa);
         } catch (RuntimeException ex) {
-            log.warn("Không xoá được số lần nhập sai sổ khám trên Redis: {}", ex.getMessage());
+            log.warn("Không xoá được số lần nhập sai khi xem hồ sơ trên Redis: {}", ex.getMessage());
         }
-    }
-
-    private static String khoa(Long idHoSoBenhAn) {
-        return "so-kham:sai:" + idHoSoBenhAn;
     }
 
     private boolean conThieuTtl(String khoa) {

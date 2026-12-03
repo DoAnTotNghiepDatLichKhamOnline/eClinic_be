@@ -18,10 +18,14 @@ import iuh.fit.se.eclinic.booking.dto.response.HoSoBenhNhanDongResponse;
 import iuh.fit.se.eclinic.booking.dto.response.HoSoBenhNhanQuanTriResponse;
 import iuh.fit.se.eclinic.booking.dto.response.HoSoChoXacMinhResponse;
 import iuh.fit.se.eclinic.booking.dto.response.LichHenTrongCaResponse;
+import iuh.fit.se.eclinic.booking.dto.response.YeuCauGopHoSoResponse;
+import iuh.fit.se.eclinic.booking.service.GopHoSoBenhNhanService;
+import iuh.fit.se.eclinic.booking.service.KetQuaSuaHoSo;
 import iuh.fit.se.eclinic.booking.service.LienKetHoSoService;
 import iuh.fit.se.eclinic.booking.service.QuanLyHoSoBenhNhanService;
 import iuh.fit.se.eclinic.common.dto.PhanHoiApi;
 import iuh.fit.se.eclinic.common.dto.TrangDuLieu;
+import iuh.fit.se.eclinic.common.enums.LoaiNguoiThucHien;
 import iuh.fit.se.eclinic.common.enums.TrangThaiLienKet;
 import iuh.fit.se.eclinic.common.security.NguoiDungHienTai;
 import jakarta.validation.Valid;
@@ -29,7 +33,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 
-/** Quản trị viên xác minh hồ sơ khai đúng CCCD nhưng thông tin không khớp. */
+/** Quản trị viên xem / sửa hồ sơ bệnh nhân, xác minh liên kết hồ sơ với tài khoản và duyệt gộp hồ sơ trùng CCCD. */
 @Tag(name = "Quản trị hồ sơ bệnh nhân", description = "Xác minh liên kết hồ sơ với tài khoản, xem / sửa hồ sơ bệnh nhân (quản trị viên)")
 @RestController
 @RequestMapping("/api/booking/quan-tri/ho-so-benh-nhan")
@@ -39,9 +43,11 @@ public class QuanTriHoSoBenhNhanController {
 
     private final LienKetHoSoService lienKetHoSoService;
     private final QuanLyHoSoBenhNhanService quanLyHoSoBenhNhanService;
+    private final GopHoSoBenhNhanService gopHoSoBenhNhanService;
 
     @Operation(summary = "Danh sách hồ sơ bệnh nhân (phân trang, hồ sơ mới tạo trước, số CCCD chỉ còn 4 số cuối); từ khoá"
-            + " so với họ tên, số điện thoại, số bảo hiểm y tế, hoặc đủ 12 số CCCD; lọc theo trạng thái liên kết")
+            + " so với họ tên, số điện thoại, số bảo hiểm y tế, đủ 12 số CCCD, hoặc mã người bệnh BN... (kể cả mã cũ của hồ"
+            + " sơ đã gộp); lọc theo trạng thái liên kết")
     @GetMapping
     public PhanHoiApi<TrangDuLieu<HoSoBenhNhanDongResponse>> danhSach(
             @RequestParam(required = false) String tuKhoa,
@@ -89,13 +95,40 @@ public class QuanTriHoSoBenhNhanController {
         return PhanHoiApi.ok(quanLyHoSoBenhNhanService.xem(id));
     }
 
-    @Operation(summary = "Sửa hồ sơ bệnh nhân sau khi đối chiếu giấy tờ; số CCCD chỉ điền được khi hồ sơ chưa có"
-            + " (400 nếu đổi số đã có, 409 nếu số đó đã thuộc hồ sơ khác)")
+    @Operation(summary = "Sửa hồ sơ bệnh nhân sau khi đối chiếu giấy tờ; số CCCD chỉ điền được khi hồ sơ chưa có (400 nếu"
+            + " đổi số đã có). Số CCCD đã thuộc hồ sơ khác: gộp hồ sơ này vào hồ sơ đó và trả về hồ sơ đó (id khác id"
+            + " đã gửi), hoặc thêm yêu cầu gộp chờ duyệt khi cả 2 hồ sơ có tài khoản")
     @PutMapping("/{id}")
     public PhanHoiApi<HoSoBenhNhanQuanTriResponse> sua(@PathVariable Long id,
             @Valid @RequestBody SuaHoSoBenhNhanRequest request) {
-        return PhanHoiApi.ok(quanLyHoSoBenhNhanService.sua(id, request, NguoiDungHienTai.layIdTaiKhoan()),
-                "thanhCong.capNhatHoSoBenhNhan");
+        KetQuaSuaHoSo ketQua = quanLyHoSoBenhNhanService.sua(id, request, NguoiDungHienTai.layIdTaiKhoan(),
+                LoaiNguoiThucHien.QUAN_TRI_VIEN, null);
+        return PhanHoiApi.ok(quanLyHoSoBenhNhanService.xem(ketQua.idHoSoBenhNhan()), ketQua.ketQuaGop().thongDiep());
+    }
+
+    @Operation(summary = "Yêu cầu gộp 2 hồ sơ trùng CCCD (2 hồ sơ thuộc 2 tài khoản khác nhau) đang chờ duyệt, cũ nhất"
+            + " trước, phân trang; số CCCD chỉ còn 4 số cuối")
+    @GetMapping("/gop-cho-duyet")
+    public PhanHoiApi<TrangDuLieu<YeuCauGopHoSoResponse>> gopChoDuyet(
+            @RequestParam(defaultValue = "0") @Min(0) int trang,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int kichThuoc) {
+        return PhanHoiApi.ok(gopHoSoBenhNhanService.choDuyet(trang, kichThuoc));
+    }
+
+    @Operation(summary = "Duyệt gộp: hồ sơ chưa có CCCD gộp vào hồ sơ đang giữ số CCCD, hồ sơ giữ giữ tài khoản của nó,"
+            + " tài khoản của hồ sơ bị gộp không còn hồ sơ (409 nếu yêu cầu đã xử lý hoặc 2 hồ sơ đã đổi)")
+    @PostMapping("/gop/{id}/duyet")
+    public PhanHoiApi<Void> duyetGop(@PathVariable Long id) {
+        gopHoSoBenhNhanService.duyet(id, NguoiDungHienTai.layIdTaiKhoan());
+        return PhanHoiApi.ok(null, "thanhCong.duyetGopHoSoBenhNhan");
+    }
+
+    @Operation(summary = "Từ chối gộp: 2 hồ sơ giữ nguyên, lý do không bắt buộc (409 nếu yêu cầu đã xử lý)")
+    @PostMapping("/gop/{id}/tu-choi")
+    public PhanHoiApi<Void> tuChoiGop(@PathVariable Long id,
+            @Valid @RequestBody(required = false) TuChoiLienKetRequest request) {
+        gopHoSoBenhNhanService.tuChoi(id, request == null ? null : request.lyDo(), NguoiDungHienTai.layIdTaiKhoan());
+        return PhanHoiApi.ok(null, "thanhCong.tuChoiGopHoSoBenhNhan");
     }
 
 }

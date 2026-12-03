@@ -12,11 +12,17 @@ public record SoKhamProperties(
         @DefaultValue("/so-kham/") String duongDan,
         @DefaultValue("300") int kichThuocQr,
         @DefaultValue("5") int soLanSaiToiDa,
-        @DefaultValue("15m") Duration khoaSau) {
+        @DefaultValue("15m") Duration khoaSau,
+        @DefaultValue("/ho-so/") String duongDanHoSo) {
 
     /** Link sổ khám; cũng là nội dung duy nhất của mã QR (không chứa thông tin bệnh nhân). */
     public String lienKet(String maSoKham) {
         return frontendUrl + duongDan + maSoKham;
+    }
+
+    /** Link hồ sơ người bệnh dùng chung; cũng là nội dung mã QR hồ sơ (chỉ chứa token, không chứa thông tin bệnh nhân). */
+    public String lienKetHoSo(String maToken) {
+        return frontendUrl + duongDanHoSo + maToken;
     }
 
 }

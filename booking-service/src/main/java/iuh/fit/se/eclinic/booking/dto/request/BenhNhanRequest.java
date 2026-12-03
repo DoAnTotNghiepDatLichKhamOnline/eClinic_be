@@ -10,7 +10,10 @@ import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
-/** Thông tin người khám trên form đặt lịch. */
+/**
+ * Thông tin người khám trên form đặt lịch. Hồ sơ được nhận diện bằng SĐT + họ tên + ngày sinh, không nhận CCCD hay số
+ * thẻ BHYT (bác sĩ ghi lúc khám); {@code coBaoHiemYTe} chỉ là người khám khai có BHYT hay không (null = không).
+ */
 public record BenhNhanRequest(
         @NotBlank(message = "{kiemTra.hoTen.batBuoc}")
         @Size(max = 150, message = "{kiemTra.hoTen.toiDa}")
@@ -27,15 +30,11 @@ public record BenhNhanRequest(
         @Pattern(regexp = "^0\\d{9}$", message = "{kiemTra.soDienThoai.dinhDang}")
         String soDienThoai,
 
-        @Pattern(regexp = "^(\\d{12})?$", message = "{kiemTra.cccd.dinhDang}")
-        String cccd,
-
         @Email(message = "{kiemTra.email.khongHopLe}")
         @Size(max = 255, message = "{kiemTra.email.toiDa}")
         String email,
 
-        @Size(max = 50, message = "{kiemTra.soTheBaoHiemYTe.toiDa}")
-        String soBaoHiemYTe,
+        Boolean coBaoHiemYTe,
 
         @Size(max = 500, message = "{kiemTra.diaChi.toiDa}")
         String diaChi) {

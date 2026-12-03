@@ -110,6 +110,10 @@ public interface LichHenRepository extends JpaRepository<LichHen, Long> {
 
     long countByHoSoBenhNhanId(Long hoSoBenhNhanId);
 
+    /** Id các hồ sơ (không trùng) có lượt khám ghi {@code cccd} là CCCD người giám hộ: trẻ người đó đã đưa đi khám. */
+    @Query("select distinct l.hoSoBenhNhan.id from LichHen l where l.nguoiGiamHo.cccd = :cccd")
+    List<Long> idHoSoCoCccdGiamHo(String cccd);
+
     interface SoLichHenTheoHoSo {
 
         Long getIdHoSo();
@@ -324,6 +328,52 @@ public interface LichHenRepository extends JpaRepository<LichHen, Long> {
     @Query(LICH_HEN_KEM_CHI_TIET + "where l.maTraCuu = :maTraCuu")
     Optional<LichHen> timTheoMaTraCuu(String maTraCuu);
 
+    /** Lịch hẹn theo mã lượt khám (đã viết hoa), kèm mọi thứ danh sách của bác sĩ / quản trị viên hiển thị. */
+    @Query(LICH_HEN_KEM_CHI_TIET + "where l.maLuotKham = :maLuotKham")
+    Optional<LichHen> timTheoMaLuotKham(String maLuotKham);
+
+    /** Các lượt đã khám xong (có mã lượt khám) của 1 hồ sơ bệnh nhân, giờ khám muộn nhất trước. */
+    @Query(LICH_HEN_KEM_CHI_TIET + """
+            where l.hoSoBenhNhan.id = :idHoSo and l.maLuotKham is not null
+            order by k.gioBatDau desc, l.id desc
+            """)
+    List<LichHen> timDaKhamCuaHoSo(Long idHoSo);
+
+    interface ThongKeDaKham {
+
+        long getSoLuot();
+
+        LocalDateTime getGanNhat();
+    }
+
+    /** Số lượt đã khám xong của 1 hồ sơ và giờ khám của lượt gần nhất (null nếu chưa có lượt nào). */
+    @Query("""
+            select count(l) as soLuot, max(l.khungGio.gioBatDau) as ganNhat from LichHen l
+            where l.hoSoBenhNhan.id = :idHoSo and l.maLuotKham is not null
+            """)
+    ThongKeDaKham thongKeDaKham(Long idHoSo);
+
+    /**
+     * Lịch hẹn ở 1 trạng thái của 1 hồ sơ có giờ khám từ {@code tu}, sớm nhất trước (tra cứu bằng mã người bệnh: lịch hôm
+     * nay và sắp tới); {@code idBacSi} null = mọi bác sĩ.
+     */
+    @Query(LICH_HEN_KEM_CHI_TIET + """
+            where l.hoSoBenhNhan.id = :idHoSo and (:idBacSi is null or b.id = :idBacSi)
+              and l.trangThai = :trangThai and k.gioBatDau >= :tu
+            order by k.gioBatDau asc, l.id asc
+            """)
+    List<LichHen> timCuaHoSoTuLuc(Long idHoSo, Long idBacSi, TrangThaiLichHen trangThai, LocalDateTime tu,
+            Limit gioiHan);
+
+    /**
+     * Lịch hẹn của 1 hồ sơ cho tra cứu bằng mã người bệnh, giờ khám muộn nhất trước; {@code idBacSi} null = mọi bác sĩ.
+     */
+    @Query(LICH_HEN_KEM_CHI_TIET + """
+            where l.hoSoBenhNhan.id = :idHoSo and (:idBacSi is null or b.id = :idBacSi)
+            order by k.gioBatDau desc, l.id desc
+            """)
+    List<LichHen> timCuaHoSoChoTraCuu(Long idHoSo, Long idBacSi, Limit gioiHan);
+
     /** Mã phiếu khám đang lưu, để biết phiếu có tồn tại mà không tải cả lịch hẹn (so lại bằng {@code equals}). */
     @Query("select l.maTokenPhieuKham from LichHen l where l.maTokenPhieuKham = :maPhieuKham")
     Optional<String> timMaPhieuKham(String maPhieuKham);
@@ -386,5 +436,17 @@ public interface LichHenRepository extends JpaRepository<LichHen, Long> {
             """)
     int dongKhongDen(TrangThaiLichHen conHieuLuc, TrangThaiLichHen khongDen, TrangThaiHangDoi dangKham,
             LocalDateTime moc);
+
+    /**
+     * Bác sĩ ghi CCCD người giám hộ của lượt khám (trẻ dưới 14 tuổi chưa có CCCD). Cột giam_ho_cccd của embeddable
+     * {@code NguoiGiamHo} là {@code updatable = false} nên ghi bằng câu UPDATE riêng; lịch hẹn không có người giám hộ thì
+     * không đổi dòng nào (CHECK ck_lich_hen_giam_ho). Xoá persistence context: bên gọi đọc lại lịch hẹn.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            update lich_hen set giam_ho_cccd = :cccd
+            where id_lich_hen = :idLichHen and giam_ho_ho_ten is not null
+            """, nativeQuery = true)
+    int ghiCccdGiamHo(Long idLichHen, String cccd);
 
 }

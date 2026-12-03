@@ -29,7 +29,8 @@ public record LichHenTrongCaResponse(
         String lyDoHuy,
         boolean canDoiLich,
         KenhDatLich kenhDat,
-        ChuyenKhoa chuyenKhoa) {
+        ChuyenKhoa chuyenKhoa,
+        String maLuotKham) {
 
     /** @param ten tên theo ngôn ngữ của request */
     public record ChuyenKhoa(Long id, String ten) {

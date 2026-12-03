@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
-/** Thông tin người giám hộ, bắt buộc khi người khám dưới 18 tuổi. */
+/** Thông tin người giám hộ, bắt buộc khi người khám dưới 18 tuổi. Không nhận CCCD: SĐT người giám hộ tìm ra hồ sơ trẻ. */
 public record NguoiGiamHoRequest(
         @NotBlank(message = "{kiemTra.hoTenGiamHo.batBuoc}")
         @Size(max = 150, message = "{kiemTra.hoTenGiamHo.toiDa}")
@@ -21,10 +21,6 @@ public record NguoiGiamHoRequest(
         @NotBlank(message = "{kiemTra.soDienThoaiGiamHo.batBuoc}")
         @Pattern(regexp = "^0\\d{9}$", message = "{kiemTra.soDienThoai.dinhDang}")
         String soDienThoai,
-
-        @NotBlank(message = "{kiemTra.cccdGiamHo.batBuoc}")
-        @Pattern(regexp = "^\\d{12}$", message = "{kiemTra.cccd.dinhDang}")
-        String cccd,
 
         @Past(message = "{kiemTra.ngaySinhGiamHo.quaKhu}")
         LocalDate ngaySinh) {

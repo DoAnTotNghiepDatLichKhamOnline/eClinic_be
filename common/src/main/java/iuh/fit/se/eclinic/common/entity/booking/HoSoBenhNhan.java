@@ -9,6 +9,8 @@ import iuh.fit.se.eclinic.common.entity.CreatableEntity;
 import iuh.fit.se.eclinic.common.entity.identity.TaiKhoan;
 import iuh.fit.se.eclinic.common.enums.GioiTinh;
 import iuh.fit.se.eclinic.common.enums.TrangThaiLienKet;
+import iuh.fit.se.eclinic.common.util.MaNguoiBenh;
+import iuh.fit.se.eclinic.common.util.TokenNgauNhien;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -17,12 +19,19 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** Hồ sơ bệnh nhân, định danh bằng CCCD. */
+/**
+ * Hồ sơ bệnh nhân, mang 1 mã người bệnh cố định ({@link #maNguoiBenh}). Lúc đặt lịch, hồ sơ được nhận diện bằng SĐT (bảng
+ * so_dien_thoai_ho_so, {@link SoDienThoaiHoSo}) + họ tên chuẩn hoá + ngày sinh: cùng SĐT mà khác họ tên hoặc ngày sinh là
+ * người khác. CCCD do bác sĩ ghi sau, lúc khám. {@link #soDienThoai} là SĐT liên hệ chính; mọi SĐT từng dùng cho hồ sơ
+ * nằm ở so_dien_thoai_ho_so. {@link #khoaNhanDien} chỉ còn ở dữ liệu cũ, không ghi nữa.
+ */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -35,11 +44,24 @@ public class HoSoBenhNhan extends CreatableEntity {
     @JoinColumn(name = "id_tai_khoan", unique = true)
     private TaiKhoan taiKhoan;
 
-    /** null chỉ với bệnh nhân dưới 18 tuổi chưa có CCCD; khi đó phải có {@link #khoaNhanDien}. */
+    /** Mã người bệnh cố định, vd {@code BN7KQ4M9XA}; tự sinh lúc tạo hồ sơ ({@link MaNguoiBenh}), không đổi. */
+    @Setter(AccessLevel.NONE)
+    @Column(name = "ma_nguoi_benh", nullable = false, unique = true, length = 12, updatable = false)
+    private String maNguoiBenh;
+
+    /** Chuỗi ngẫu nhiên cho link/QR hồ sơ người bệnh (mã người bệnh đoán được thì không mở được); tự sinh lúc tạo hồ sơ. */
+    @Setter(AccessLevel.NONE)
+    @Column(name = "ma_token_nguoi_benh", nullable = false, unique = true, length = 64, updatable = false)
+    private String maTokenNguoiBenh;
+
+    /** null tới khi bác sĩ / quản trị viên ghi CCCD (đặt lịch không nhận CCCD); 1 CCCD chỉ thuộc 1 hồ sơ. */
     @Column(name = "cccd", unique = true, length = 12)
     private String cccd;
 
-    /** Khoá nhận diện khi chưa có CCCD: SHA-256 của họ tên chuẩn hoá | ngày sinh | CCCD người giám hộ. */
+    /**
+     * Dữ liệu cũ, không còn đọc hay ghi: khoá nhận diện trẻ chưa có CCCD (SHA-256 của họ tên chuẩn hoá | ngày sinh | CCCD
+     * người giám hộ) từ trước khi đặt lịch nhận diện bằng SĐT.
+     */
     @Column(name = "khoa_nhan_dien", unique = true, length = 64)
     private String khoaNhanDien;
 
@@ -70,5 +92,16 @@ public class HoSoBenhNhan extends CreatableEntity {
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "trang_thai_lien_ket", nullable = false, length = 20)
     private TrangThaiLienKet trangThaiLienKet = TrangThaiLienKet.CHUA_LIEN_KET;
+
+    /** Mọi nơi tạo hồ sơ (đặt lịch, hồ sơ của tôi, dữ liệu mẫu) đều nhận mã người bệnh và token QR tại đây. */
+    @PrePersist
+    void onPrePersist() {
+        if (maNguoiBenh == null) {
+            maNguoiBenh = MaNguoiBenh.ngauNhien();
+        }
+        if (maTokenNguoiBenh == null) {
+            maTokenNguoiBenh = TokenNgauNhien.tao();
+        }
+    }
 
 }

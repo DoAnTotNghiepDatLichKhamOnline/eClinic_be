@@ -1,5 +1,7 @@
 package iuh.fit.se.eclinic.common.entity.identity;
 
+import java.time.LocalDate;
+
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -29,7 +31,8 @@ public class TaiKhoan extends AuditableEntity {
     @Column(name = "ho_ten", length = 150)
     private String hoTen;
 
-    @Column(name = "email", nullable = false, unique = true)
+    /** NULL: tài khoản chỉ đăng ký bằng số điện thoại (không đặt lại mật khẩu qua email được). */
+    @Column(name = "email", unique = true)
     private String email;
 
     /** NULL: tài khoản chỉ đăng nhập bằng Google (đăng nhập mật khẩu luôn báo sai thông tin). */
@@ -47,6 +50,10 @@ public class TaiKhoan extends AuditableEntity {
     /** Duy nhất trên toàn hệ thống. */
     @Column(name = "so_dien_thoai", length = 20, unique = true)
     private String soDienThoai;
+
+    /** Ngày sinh khai khi đăng ký (chưa kiểm chứng); booking-service so cùng họ tên để liên kết hồ sơ theo SĐT. */
+    @Column(name = "ngay_sinh")
+    private LocalDate ngaySinh;
 
     /** Số CCCD khai khi đăng ký (chưa kiểm chứng); booking-service dùng để liên kết hồ sơ bệnh nhân. */
     @Column(name = "cccd_dang_ky", length = 12)

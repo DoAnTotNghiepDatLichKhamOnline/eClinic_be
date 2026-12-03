@@ -9,7 +9,7 @@
 --
 -- Chạy lại nhiều lần vẫn an toàn: ca nào đã đủ 10 lịch thì không thêm nữa.
 -- Chạy trên MySQL 8, đúng database của eClinic (chạy cả file trong 1 phiên: mysql CLI hoặc phpMyAdmin tab SQL).
--- Cần đã chạy xong Flyway (V1..V46) và có sẵn tài khoản bacsi01@eclinic.local (SEED_DATA=true).
+-- Cần đã chạy xong Flyway (V1..V49) và có sẵn tài khoản bacsi01@eclinic.local (SEED_DATA=true).
 --
 -- KHÔNG phải migration Flyway: đừng đặt vào common/src/main/resources/db/migration. Chạy tay khi cần (xem README.md cùng thư mục):
 --   docker exec -i eclinic-mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD exec mysql -uroot --default-character-set=utf8mb4 -t "$MYSQL_DATABASE"' < scripts/du-lieu-test/them_ca_bac_si_cuoi_tuan.sql
@@ -129,8 +129,20 @@ SELECT 'CA_LAM_VIEC', 'TAO', l.id_lich_lam_viec, 'DU_LIEU_MAU', l.id_admin_tao, 
                     WHERE h.loai = 'CA_LAM_VIEC' AND h.id_lich_lam_viec = l.id_lich_lam_viec);
 
 -- ---------- 3. Hồ sơ bệnh nhân test (khách, chưa gắn tài khoản) ----------
-INSERT INTO ho_so_benh_nhan (cccd, ho_ten, ngay_sinh, gioi_tinh, so_dien_thoai, dia_chi, trang_thai_lien_ket)
-SELECT CONCAT('07999000', LPAD(n.i, 4, '0')),
+-- Mã người bệnh (V49): BN + 8 ký tự ngẫu nhiên, cùng bảng chữ với app (MaNguoiBenh); token QR 256 bit base64url
+INSERT INTO ho_so_benh_nhan (ma_nguoi_benh, ma_token_nguoi_benh, cccd, ho_ten, ngay_sinh, gioi_tinh, so_dien_thoai,
+                             dia_chi, trang_thai_lien_ket)
+SELECT CONCAT('BN',
+              SUBSTRING('23456789ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + FLOOR(RAND() * 32), 1),
+              SUBSTRING('23456789ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + FLOOR(RAND() * 32), 1),
+              SUBSTRING('23456789ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + FLOOR(RAND() * 32), 1),
+              SUBSTRING('23456789ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + FLOOR(RAND() * 32), 1),
+              SUBSTRING('23456789ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + FLOOR(RAND() * 32), 1),
+              SUBSTRING('23456789ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + FLOOR(RAND() * 32), 1),
+              SUBSTRING('23456789ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + FLOOR(RAND() * 32), 1),
+              SUBSTRING('23456789ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + FLOOR(RAND() * 32), 1)),
+       REPLACE(REPLACE(REPLACE(TO_BASE64(RANDOM_BYTES(32)), '+', '-'), '/', '_'), '=', ''),
+       CONCAT('07999000', LPAD(n.i, 4, '0')),
        ELT(n.i, 'Nguyễn Văn Bình', 'Trần Thị Cúc', 'Lê Minh Dũng', 'Phạm Thị Em', 'Hoàng Văn Phúc',
                 'Vũ Thị Gấm', 'Đặng Quốc Huy', 'Bùi Thị Lan', 'Ngô Văn Khải', 'Đỗ Thị Mai'),
        DATE_SUB('1990-01-15', INTERVAL n.i * 400 DAY),
@@ -141,6 +153,12 @@ SELECT CONCAT('07999000', LPAD(n.i, 4, '0')),
   FROM (SELECT 1 AS i UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5
         UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9 UNION ALL SELECT 10) n
  WHERE NOT EXISTS (SELECT 1 FROM ho_so_benh_nhan h WHERE h.cccd = CONCAT('07999000', LPAD(n.i, 4, '0')));
+
+-- SĐT của hồ sơ vào danh sách SĐT (V49); đã có thì bỏ qua
+INSERT IGNORE INTO so_dien_thoai_ho_so (id_ho_so_benh_nhan, so_dien_thoai, lan_dung_cuoi)
+SELECT id_ho_so_benh_nhan, so_dien_thoai, NOW(6)
+  FROM ho_so_benh_nhan
+ WHERE cccd LIKE '07999000%';
 
 -- ---------- 4. Đặt lịch hẹn: bù cho đủ @so_lich_moi_ca lịch / ca, lấy các khung giờ trống sớm nhất ----------
 INSERT INTO lich_hen (id_ho_so_benh_nhan, id_bac_si, id_khung_gio, id_phong_kham, so_thu_tu, trang_thai,

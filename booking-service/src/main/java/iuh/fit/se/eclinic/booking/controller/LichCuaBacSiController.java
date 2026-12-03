@@ -28,6 +28,7 @@ import iuh.fit.se.eclinic.booking.dto.response.LichHenTrongCaResponse;
 import iuh.fit.se.eclinic.booking.service.BacSiHuyLichHenService;
 import iuh.fit.se.eclinic.booking.service.CapLaiLienKetService;
 import iuh.fit.se.eclinic.booking.service.HoSoKhamService;
+import iuh.fit.se.eclinic.booking.service.KetQuaSuaBenhNhan;
 import iuh.fit.se.eclinic.booking.service.LichLamViecService;
 import iuh.fit.se.eclinic.booking.service.PdfLichLamViecService;
 import iuh.fit.se.eclinic.booking.service.PdfLichLamViecService.TepPdf;
@@ -71,7 +72,9 @@ public class LichCuaBacSiController {
         return TepTaiVe.taiVe(tep.noiDung(), tep.tenTep(), MediaType.APPLICATION_PDF);
     }
 
-    @Operation(summary = "Tra 1 lịch hẹn của tôi theo mã tra cứu ngắn (ECL-...), mã phiếu khám hoặc link phiếu khám (quét QR)")
+    @Operation(summary = "Tra 1 lịch hẹn của tôi theo mã tra cứu ngắn (ECL-...), mã lượt khám (LK-...), mã phiếu khám,"
+            + " mã sổ khám, mã người bệnh (BN...) / token QR hồ sơ, hoặc link chứa các mã này (quét QR). Mã người bệnh:"
+            + " lịch đã xác nhận hôm nay, rồi lịch sắp tới, rồi lịch gần nhất của tôi với người bệnh đó")
     @GetMapping("/lich-hen/tra-cuu")
     public PhanHoiApi<LichHenTrongCaResponse> traCuuLichHen(@RequestParam String ma) {
         return PhanHoiApi.ok(lichLamViecService.traCuuLichHen(NguoiDungHienTai.layIdTaiKhoan(), ma));
@@ -108,7 +111,9 @@ public class LichCuaBacSiController {
                 "thanhCong.bacSiHuyLichHen");
     }
 
-    @Operation(summary = "Hồ sơ khám của bệnh nhân theo mã tra cứu ngắn, mã phiếu khám hoặc link phiếu khám (quét QR)")
+    @Operation(summary = "Hồ sơ khám của bệnh nhân theo mã tra cứu ngắn (ECL-...), mã lượt khám (LK-...), mã phiếu khám,"
+            + " mã sổ khám, mã người bệnh (BN...) / token QR hồ sơ, hoặc link chứa các mã này (quét QR). Mã người bệnh:"
+            + " lịch đã xác nhận hôm nay, rồi lịch sắp tới, rồi lịch gần nhất của tôi với người bệnh đó")
     @GetMapping("/lich-hen/tra-cuu/ho-so-kham")
     public PhanHoiApi<HoSoKhamResponse> hoSoKhamTheoMa(@RequestParam String ma) {
         return PhanHoiApi.ok(hoSoKhamService.theoMa(NguoiDungHienTai.layIdTaiKhoan(), ma));
@@ -121,12 +126,14 @@ public class LichCuaBacSiController {
     }
 
     @Operation(summary = "Sửa hồ sơ bệnh nhân của 1 lịch hẹn của tôi sau khi đối chiếu giấy tờ; số CCCD chỉ điền được khi"
-            + " hồ sơ chưa có")
+            + " hồ sơ chưa có. cccdGiamHo: CCCD người giám hộ trên lịch hẹn, cho trẻ dưới 14 tuổi chưa có CCCD (400 nếu"
+            + " lịch hẹn không có người giám hộ). Số CCCD đã thuộc hồ sơ khác: gộp hồ sơ này vào hồ sơ đó (hồ sơ khám trả"
+            + " về là hồ sơ đó), hoặc gửi quản trị viên duyệt gộp khi cả 2 hồ sơ có tài khoản")
     @PutMapping("/lich-hen/{id}/benh-nhan")
     public PhanHoiApi<HoSoKhamResponse> suaBenhNhan(@PathVariable Long id,
             @Valid @RequestBody SuaHoSoBenhNhanRequest request) {
-        return PhanHoiApi.ok(hoSoKhamService.suaBenhNhan(NguoiDungHienTai.layIdTaiKhoan(), id, request),
-                "thanhCong.capNhatHoSoBenhNhan");
+        KetQuaSuaBenhNhan ketQua = hoSoKhamService.suaBenhNhan(NguoiDungHienTai.layIdTaiKhoan(), id, request);
+        return PhanHoiApi.ok(ketQua.hoSoKham(), ketQua.ketQuaGop().thongDiep());
     }
 
     @Operation(summary = "Đã đối chiếu giấy tờ: bỏ đánh dấu cần đối chiếu của 1 lịch hẹn của tôi (gọi lại vẫn 200)")
@@ -145,7 +152,8 @@ public class LichCuaBacSiController {
     }
 
     @Operation(summary = "Cấp lại liên kết phiếu khám (PAT-03) cho 1 lịch hẹn của tôi, như quản trị viên: dùng lại mã cũ, lịch"
-            + " hẹn hiện hành của chuỗi đổi lịch, cccd của bệnh nhân / người giám hộ (sai -> 403 CCCD_KHONG_KHOP),"
+            + " hẹn hiện hành của chuỗi đổi lịch, đúng 1 trong 2: cccd của bệnh nhân / người giám hộ hoặc soDienThoai liên"
+            + " hệ của lịch hẹn / của hồ sơ (sai -> 403 CCCD_KHONG_KHOP, cả 2 hoặc không có -> 400),"
             + " cachGui=EMAIL (409 KHONG_CO_EMAIL_NHAN khi không có email) hoặc MAN_HINH (trả mã + link để mở QR)."
             + " Lịch hẹn của bác sĩ khác -> 404")
     @PostMapping("/lich-hen/{id}/cap-lai-lien-ket")

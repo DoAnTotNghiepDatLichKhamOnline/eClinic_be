@@ -24,7 +24,6 @@ import iuh.fit.se.eclinic.identity.service.DangNhapService;
 import iuh.fit.se.eclinic.identity.service.GioiHanDangNhapService;
 import iuh.fit.se.eclinic.identity.service.RefreshTokenService;
 import iuh.fit.se.eclinic.identity.service.RefreshTokenService.PhienMoi;
-import iuh.fit.se.eclinic.identity.util.ChuanHoa;
 import lombok.extern.slf4j.Slf4j;
 
 /** Không đặt @Transactional ở mức class: dangNhap phải chạy ngoài mọi transaction (xem dangNhap). */
@@ -45,7 +44,7 @@ public class DangNhapServiceImpl implements DangNhapService {
     private final DangNhapProperties dangNhapProperties;
     private final TaiKhoanMapper taiKhoanMapper;
 
-    /** Hash giả để vẫn chạy BCrypt khi email không tồn tại, không lộ email nào đã đăng ký. */
+    /** Hash giả để vẫn chạy BCrypt khi tài khoản không tồn tại, không lộ SĐT / email nào đã đăng ký. */
     private final String hashGia;
 
     public DangNhapServiceImpl(TaiKhoanRepository taiKhoanRepository, RefreshTokenService refreshTokenService,
@@ -70,7 +69,7 @@ public class DangNhapServiceImpl implements DangNhapService {
      */
     @Override
     public DangNhapResponse dangNhap(DangNhapRequest request, String thongTinThietBi) {
-        TaiKhoan taiKhoan = xacMinhMatKhau(request.email(), request.matKhau());
+        TaiKhoan taiKhoan = xacMinhMatKhau(request.tenDangNhap(), request.matKhau());
         if (taiKhoan.isPhaiDoiMatKhau()) {
             // Mật khẩu mặc định không mở được phiên: chỉ dùng để đặt mật khẩu mới (datMatKhauLanDau)
             log.info("Từ chối đăng nhập id={}: phải đặt mật khẩu ở lần đăng nhập đầu", taiKhoan.getId());
@@ -97,18 +96,22 @@ public class DangNhapServiceImpl implements DangNhapService {
         log.info("Đặt mật khẩu lần đầu id={}", taiKhoan.getId());
     }
 
-    /** Kiểm tra email + mật khẩu (có bộ đếm sai) rồi mới báo trạng thái tài khoản. */
-    private TaiKhoan xacMinhMatKhau(String emailNhap, String matKhau) {
-        String email = ChuanHoa.email(emailNhap);
+    /**
+     * Kiểm tra SĐT / email + mật khẩu (có bộ đếm sai) rồi mới báo trạng thái tài khoản. Bộ đếm theo id tài khoản khi tìm
+     * thấy, nên sai qua SĐT và qua email cộng chung 1 bộ đếm; không thấy tài khoản thì đếm theo tên đăng nhập đã chuẩn hoá.
+     */
+    private TaiKhoan xacMinhMatKhau(String tenDangNhap, String matKhau) {
+        TaiKhoan taiKhoan = taiKhoanRepository.timTheoTenDangNhap(tenDangNhap).orElse(null);
+        String khoaDem = taiKhoan != null ? GioiHanDangNhapService.khoaTaiKhoan(taiKhoan.getId())
+                : GioiHanDangNhapService.khoaTenDangNhap(tenDangNhap);
         // Đang bị khoá thì từ chối ngay, không chạy BCrypt (429 không phải bí mật)
-        if (gioiHanDangNhapService.dangBiKhoa(email)) {
+        if (gioiHanDangNhapService.dangBiKhoa(khoaDem)) {
             throw new LoiNghiepVu(MaLoi.DANG_NHAP_SAI_QUA_NHIEU);
         }
 
-        TaiKhoan taiKhoan = taiKhoanRepository.findByEmail(email).orElse(null);
         if (!khopMatKhau(taiKhoan, matKhau)) {
-            long soLanSai = gioiHanDangNhapService.ghiNhanThatBai(email);
-            // Nhật ký bảo mật: chỉ ghi id ("-" khi email chưa đăng ký), không ghi email / mật khẩu
+            long soLanSai = gioiHanDangNhapService.ghiNhanThatBai(khoaDem);
+            // Nhật ký bảo mật: chỉ ghi id ("-" khi chưa đăng ký), không ghi SĐT / email / mật khẩu
             String id = taiKhoan != null ? taiKhoan.getId().toString() : "-";
             log.info("Đăng nhập sai id={} (lần sai thứ {})", id, soLanSai);
             if (soLanSai >= dangNhapProperties.soLanSaiToiDa()) {
@@ -118,7 +121,7 @@ public class DangNhapServiceImpl implements DangNhapService {
         }
 
         // Mật khẩu đúng: xoá bộ đếm rồi mới báo trạng thái tài khoản
-        gioiHanDangNhapService.xoa(email);
+        gioiHanDangNhapService.xoa(khoaDem);
         switch (taiKhoan.getTrangThai()) {
             case CHO_XAC_NHAN -> {
                 log.info("Từ chối đăng nhập id={}: tài khoản chưa kích hoạt", taiKhoan.getId());

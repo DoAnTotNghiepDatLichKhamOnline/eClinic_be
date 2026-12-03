@@ -38,8 +38,9 @@ public class NguoiThanDaLuu extends CreatableEntity {
     @JoinColumn(name = "id_tai_khoan", nullable = false)
     private TaiKhoan taiKhoan;
 
+    // Chỉ gộp hồ sơ (GopHoSoBenhNhanServiceImpl) đổi cột này, bằng câu native.
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "id_ho_so_benh_nhan", nullable = false)
+    @JoinColumn(name = "id_ho_so_benh_nhan", nullable = false, updatable = false)
     private HoSoBenhNhan hoSoBenhNhan;
 
     @Column(name = "ho_ten", nullable = false, length = 150)

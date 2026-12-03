@@ -3,6 +3,7 @@ package iuh.fit.se.eclinic.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -26,6 +27,8 @@ import iuh.fit.se.eclinic.identity.service.XacThucService;
 /** Đăng ký / kích hoạt với MySQL + Redis thật. */
 class XacThucServiceTest extends KiemThuTichHop {
 
+    private static final LocalDate NGAY_SINH = LocalDate.of(1990, 1, 1);
+
     @Autowired XacThucService xacThucService;
     @Autowired TaiKhoanRepository taiKhoanRepository;
     @Autowired PasswordEncoder passwordEncoder;
@@ -35,7 +38,8 @@ class XacThucServiceTest extends KiemThuTichHop {
     void dangKyTaoTaiKhoanChoXacThucVaPhatEmail() {
         String hauTo = hauTo();
         TaiKhoanResponse ketQua = xacThucService.dangKy(
-                new DangKyRequest("  Nguyễn Văn A ", "  BN-" + hauTo + "@Example.COM ", "123456", soDienThoai(), null));
+                new DangKyRequest("  Nguyễn Văn A ", "  BN-" + hauTo + "@Example.COM ", "123456", soDienThoai(),
+                        NGAY_SINH));
 
         TaiKhoan taiKhoan = taiKhoanRepository.findById(ketQua.id()).orElseThrow();
         assertThat(taiKhoan.getEmail()).isEqualTo("bn-" + hauTo + "@example.com");
@@ -62,6 +66,23 @@ class XacThucServiceTest extends KiemThuTichHop {
     }
 
     @Test
+    void dangKyKhongEmailKichHoatNgayKhongGuiThu() {
+        String soDienThoai = soDienThoai();
+        TaiKhoanResponse ketQua = xacThucService.dangKy(
+                new DangKyRequest("Nguyễn Văn B", "  ", "123456", soDienThoai, NGAY_SINH));
+
+        TaiKhoan taiKhoan = taiKhoanRepository.findById(ketQua.id()).orElseThrow();
+        assertThat(ketQua.trangThai()).isEqualTo(TrangThaiTaiKhoan.DA_KICH_HOAT);
+        assertThat(taiKhoan.getEmail()).isNull();
+        assertThat(taiKhoan.getNgaySinh()).isEqualTo(NGAY_SINH);
+        assertThat(taiKhoan.getCccdDangKy()).isNull();
+        assertThat(cacEmailDaPhat()).isEmpty();
+
+        assertMaLoi(() -> xacThucService.dangKy(new DangKyRequest("Người khác", null, "123456", soDienThoai,
+                NGAY_SINH)), MaLoi.SO_DIEN_THOAI_DA_TON_TAI);
+    }
+
+    @Test
     void emailDaKichHoatThiBao409() {
         String email = emailMoi();
         dangKy(email, soDienThoai(), "123456");
@@ -71,7 +92,7 @@ class XacThucServiceTest extends KiemThuTichHop {
     }
 
     private TaiKhoanResponse dangKy(String email, String soDienThoai, String matKhau) {
-        return xacThucService.dangKy(new DangKyRequest("Bệnh nhân test", email, matKhau, soDienThoai, null));
+        return xacThucService.dangKy(new DangKyRequest("Bệnh nhân test", email, matKhau, soDienThoai, NGAY_SINH));
     }
 
     private List<EmailXacThucEvent> cacEmailDaPhat() {

@@ -9,6 +9,7 @@ import iuh.fit.se.eclinic.common.enums.TrangThaiLienKet;
 /** 1 dòng trong danh sách hồ sơ bệnh nhân của quản trị viên. */
 public record HoSoBenhNhanDongResponse(
         Long id,
+        String maNguoiBenh,
         String hoTen,
         LocalDate ngaySinh,
         GioiTinh gioiTinh,

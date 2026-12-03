@@ -17,7 +17,6 @@ import iuh.fit.se.eclinic.identity.event.EmailXacNhanDoiEmailEvent;
 import iuh.fit.se.eclinic.identity.event.EmailYeuCauDoiEmailEvent;
 import iuh.fit.se.eclinic.identity.repository.TaiKhoanRepository;
 import iuh.fit.se.eclinic.identity.service.DoiEmailService;
-import iuh.fit.se.eclinic.identity.service.GioiHanDangNhapService;
 import iuh.fit.se.eclinic.identity.service.MatKhauService;
 import iuh.fit.se.eclinic.identity.service.RefreshTokenService;
 import iuh.fit.se.eclinic.identity.service.TaiKhoanService;
@@ -39,7 +38,6 @@ public class DoiEmailServiceImpl implements DoiEmailService {
     private final MatKhauService matKhauService;
     private final TokenLienKetService tokenLienKetService;
     private final RefreshTokenService refreshTokenService;
-    private final GioiHanDangNhapService gioiHanDangNhapService;
     private final ApplicationEventPublisher eventPublisher;
     private final LienKetProperties lienKetProperties;
 
@@ -121,8 +119,6 @@ public class DoiEmailServiceImpl implements DoiEmailService {
         int soPhien = refreshTokenService.thuHoiTatCaCuaTaiKhoan(idTaiKhoan);
         // Liên kết đặt lại mật khẩu đang chờ đã được gửi tới email cũ
         tokenLienKetService.huy(idTaiKhoan, MucDichLienKet.DAT_LAI_MAT_KHAU);
-        // Bộ đếm sai mật khẩu của email mới (khi chưa thuộc ai) không được khoá chủ tài khoản
-        gioiHanDangNhapService.xoa(emailMoi);
         eventPublisher.publishEvent(new EmailDaDoiEmailEvent(emailCu, hoTen, emailMoi, taiKhoan.getNgonNgu()));
         log.info("Đổi email đăng nhập id={}, thu hồi {} phiên", idTaiKhoan, soPhien);
     }

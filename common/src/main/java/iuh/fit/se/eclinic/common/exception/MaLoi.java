@@ -99,6 +99,11 @@ public enum MaLoi {
     HET_HAN_SUA_BENH_AN(HttpStatus.CONFLICT),
     /** Lịch hẹn đã khám xong, đã hủy hoặc bị từ chối. */
     LICH_HEN_KHONG_KHAM_DUOC(HttpStatus.CONFLICT),
+    /**
+     * Hoàn thành khám khi còn thiếu giấy tờ tuỳ thân bắt buộc ({@code DinhDanhKhiKham}): CCCD của bệnh nhân từ 14 tuổi,
+     * CCCD của trẻ hoặc người giám hộ, số thẻ BHYT khi bệnh nhân khai có BHYT.
+     */
+    THIEU_DINH_DANH_BENH_NHAN(HttpStatus.CONFLICT),
 
     // Hàng đợi khám của bác sĩ
     /** Bác sĩ đang khám 1 bệnh nhân khác chưa ghi nhận kết quả: chỉ 1 bệnh nhân đang khám mỗi lúc. */

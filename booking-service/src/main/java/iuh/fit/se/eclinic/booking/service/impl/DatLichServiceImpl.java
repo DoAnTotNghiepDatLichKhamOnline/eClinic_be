@@ -6,9 +6,12 @@ import java.time.LocalTime;
 import java.time.Period;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.concurrent.ThreadLocalRandom;
 
 import org.springframework.context.ApplicationEventPublisher;
@@ -27,7 +30,7 @@ import iuh.fit.se.eclinic.booking.repository.HoSoBenhNhanRepository;
 import iuh.fit.se.eclinic.booking.repository.KhungGioKhamRepository;
 import iuh.fit.se.eclinic.booking.repository.LichHenRepository;
 import iuh.fit.se.eclinic.booking.repository.LichLamViecRepository;
-import iuh.fit.se.eclinic.booking.repository.NguoiGiamHoRepository;
+import iuh.fit.se.eclinic.booking.repository.SoDienThoaiHoSoRepository;
 import iuh.fit.se.eclinic.booking.service.CauHinhService;
 import iuh.fit.se.eclinic.booking.service.DatLichService;
 import iuh.fit.se.eclinic.booking.service.LichSuLichHenService;
@@ -35,7 +38,6 @@ import iuh.fit.se.eclinic.booking.service.NguoiThucHien;
 import iuh.fit.se.eclinic.booking.service.TaiKhoanService;
 import iuh.fit.se.eclinic.booking.service.ThongBaoLichHenService;
 import iuh.fit.se.eclinic.booking.util.ChuanHoaTen;
-import iuh.fit.se.eclinic.booking.util.KhoaNhanDien;
 import iuh.fit.se.eclinic.common.entity.booking.HoSoBenhNhan;
 import iuh.fit.se.eclinic.common.entity.booking.LichHen;
 import iuh.fit.se.eclinic.common.entity.booking.NguoiGiamHo;
@@ -76,17 +78,13 @@ public class DatLichServiceImpl implements DatLichService {
     private record CaVaLuot(LichLamViec ca, LocalDateTime gioKetThucKhung, List<KhungGioKham> cacLuot) {
     }
 
-    /** Dòng đã lưu (hồ sơ bệnh nhân, người giám hộ) dùng cho lượt đặt này. */
-    private record DaTim<T>(T dong, boolean khacThongTin) {
-    }
-
     /** Lịch hẹn còn hiệu lực: tính vào trùng giờ và vào giới hạn số lịch đang giữ. */
     private static final List<TrangThaiLichHen> TRANG_THAI_CON_HIEU_LUC = List.of(TrangThaiLichHen.DA_XAC_NHAN);
 
     private final LichLamViecRepository lichLamViecRepository;
     private final KhungGioKhamRepository khungGioKhamRepository;
     private final HoSoBenhNhanRepository hoSoBenhNhanRepository;
-    private final NguoiGiamHoRepository nguoiGiamHoRepository;
+    private final SoDienThoaiHoSoRepository soDienThoaiHoSoRepository;
     private final LichHenRepository lichHenRepository;
     private final LichHenMapper lichHenMapper;
     private final CauHinhService cauHinhService;
@@ -127,16 +125,13 @@ public class DatLichServiceImpl implements DatLichService {
                 : List.of(timCaDichDanh(request.idLichLamViec(), gioBatDauKhung, bayGio.toLocalDate()));
 
         BenhNhanRequest benhNhan = request.benhNhan();
-        String cccd = rongThanhNull(benhNhan.cccd());
-        NguoiGiamHoRequest giamHo = nguoiGiamHoCanDung(benhNhan, cccd, request.nguoiGiamHo(), ngayKham);
+        NguoiGiamHoRequest giamHo = nguoiGiamHoCanDung(benhNhan, request.nguoiGiamHo(), ngayKham);
         // Liên hệ ưu tiên SĐT người giám hộ
         String soDienThoaiLienHe = giamHo != null ? giamHo.soDienThoai() : benhNhan.soDienThoai();
         boolean datChoBanThan = taiKhoanDat != null && Boolean.TRUE.equals(request.datChoBanThan());
-        if (datChoBanThan && cccd == null) {
-            throw new LoiNghiepVu(MaLoi.DU_LIEU_KHONG_HOP_LE, "loi.DU_LIEU_KHONG_HOP_LE.cccdChuTaiKhoan");
-        }
         // Đọc không khoá, trước khi khoá khung giờ: các từ chối về hồ sơ của tài khoản không giữ khoá nào
-        TaiKhoan chuHoSoMoi = datChoBanThan && canTaoHoSoCuaTaiKhoan(taiKhoanDat, cccd) ? taiKhoanDat : null;
+        Long idHoSoCuaTaiKhoan = datChoBanThan ? hoSoCuaTaiKhoanKhiDatChoBanThan(taiKhoanDat, benhNhan) : null;
+        TaiKhoan chuHoSoMoi = datChoBanThan && idHoSoCuaTaiKhoan == null ? taiKhoanDat : null;
 
         LocalDateTime moc = bayGio.plus(cauHinhService.hienTai().datTruocToiThieu());
         CaVaLuot daChon = khoaVaChonCa(caUngVien, gioBatDauKhung, moc);
@@ -144,12 +139,21 @@ public class DatLichServiceImpl implements DatLichService {
         LocalDateTime gioKetThucKhung = daChon.gioKetThucKhung();
         KhungGioKham luot = chonLuot(daChon.cacLuot(), moc);
 
+        // SĐT tra hồ sơ: SĐT người khám và SĐT liên hệ (của người giám hộ khi có, nên SĐT cha mẹ tìm ra hồ sơ trẻ).
+        // Thứ tự khoá luôn là lượt khám -> SĐT (tăng dần) -> hồ sơ: các lần đặt chung SĐT chạy lần lượt, nên không tạo
+        // 2 hồ sơ cho 1 người và đếm giới hạn theo SĐT không bị lọt
+        SortedSet<String> cacSoDienThoai = new TreeSet<>(List.of(benhNhan.soDienThoai(), soDienThoaiLienHe));
+        for (String soDienThoai : cacSoDienThoai) {
+            soDienThoaiHoSoRepository.khoaSoDienThoai(soDienThoai, bayGio);
+        }
         kiemTraGioiHanTheoSoDienThoai(soDienThoaiLienHe, bayGio);
-        DaTim<HoSoBenhNhan> hoSoDaTim = timHoacTaoHoSo(benhNhan, cccd, giamHo, chuHoSoMoi, gioBatDauKhung,
+        HoSoBenhNhan hoSo = timHoacTaoHoSo(benhNhan, cacSoDienThoai, idHoSoCuaTaiKhoan, chuHoSoMoi, gioBatDauKhung,
                 gioKetThucKhung, bayGio);
-        HoSoBenhNhan hoSo = hoSoDaTim.dong();
-        DaTim<NguoiGiamHo> giamHoDaTim = giamHo == null ? null : timHoacTaoNguoiGiamHo(hoSo, giamHo);
-        NguoiGiamHo nguoiGiamHo = giamHoDaTim == null ? null : giamHoDaTim.dong();
+        // Hồ sơ tìm được đã khớp SĐT, họ tên và ngày sinh: các SĐT vừa dùng vào danh sách SĐT của hồ sơ
+        for (String soDienThoai : cacSoDienThoai) {
+            soDienThoaiHoSoRepository.ghiNhan(hoSo.getId(), soDienThoai, bayGio);
+        }
+        NguoiGiamHo nguoiGiamHo = giamHo == null ? null : taoNguoiGiamHo(giamHo);
 
         luot.setTrangThai(TrangThaiKhungGio.DA_DAT);
         LichHen lichHen = new LichHen();
@@ -164,13 +168,15 @@ public class DatLichServiceImpl implements DatLichService {
         lichHen.setLyDoKham(rongThanhNull(request.lyDoKham()));
         lichHen.setSoDienThoaiLienHe(soDienThoaiLienHe);
         lichHen.setEmailLienHe(rongThanhNull(benhNhan.email()));
+        lichHen.setCoBaoHiemYTe(Boolean.TRUE.equals(benhNhan.coBaoHiemYTe()));
         lichHen.setNgonNgu(ngonNgu);
         // Bản sao những gì người đặt nhập: hồ sơ đã có không bị sửa, nơi hiển thị cho người đặt dùng bản sao này
         lichHen.setHoTenDaNhap(ChuanHoaTen.gon(benhNhan.hoTen()));
         lichHen.setNgaySinhDaNhap(benhNhan.ngaySinh());
         lichHen.setGioiTinhDaNhap(benhNhan.gioiTinh());
         lichHen.setHoTenGiamHoDaNhap(giamHo == null ? null : ChuanHoaTen.gon(giamHo.hoTen()));
-        lichHen.setCanDoiChieu(hoSoDaTim.khacThongTin() || (giamHoDaTim != null && giamHoDaTim.khacThongTin()));
+        // Hồ sơ dùng lại luôn khớp SĐT, họ tên và ngày sinh: không còn gì cần đối chiếu (cột giữ cho lịch hẹn cũ)
+        lichHen.setCanDoiChieu(false);
         lichHen.setMaTraCuu(taoMaTraCuu(ngayKham));
         lichHen.setMaTokenPhieuKham(TokenNgauNhien.tao());
         luu(lichHen, luot);
@@ -249,6 +255,7 @@ public class DatLichServiceImpl implements DatLichService {
         lichHen.setGhiChu(cu.getGhiChu());
         lichHen.setSoDienThoaiLienHe(cu.getSoDienThoaiLienHe());
         lichHen.setEmailLienHe(cu.getEmailLienHe());
+        lichHen.setCoBaoHiemYTe(cu.isCoBaoHiemYTe());
         lichHen.setNgonNgu(ngonNgu);
         lichHen.setHoTenDaNhap(cu.getHoTenDaNhap());
         lichHen.setNgaySinhDaNhap(cu.getNgaySinhDaNhap());
@@ -364,22 +371,14 @@ public class DatLichServiceImpl implements DatLichService {
         }
     }
 
-    /** Tuổi tính theo ngày khám. */
-    private static NguoiGiamHoRequest nguoiGiamHoCanDung(BenhNhanRequest benhNhan, String cccd,
-            NguoiGiamHoRequest giamHo, LocalDate ngayKham) {
+    /** Người giám hộ dùng cho lần đặt: chỉ người khám dưới 18 tuổi (tính theo ngày khám) mới cần và phải có. */
+    private static NguoiGiamHoRequest nguoiGiamHoCanDung(BenhNhanRequest benhNhan, NguoiGiamHoRequest giamHo,
+            LocalDate ngayKham) {
         if (tuoi(benhNhan.ngaySinh(), ngayKham) >= TUOI_THANH_NIEN) {
-            if (cccd == null) {
-                throw new LoiNghiepVu(MaLoi.DU_LIEU_KHONG_HOP_LE,
-                        "loi.DU_LIEU_KHONG_HOP_LE.cccdNguoiLon");
-            }
             return null;
         }
         if (giamHo == null) {
             throw new LoiNghiepVu(MaLoi.THIEU_NGUOI_GIAM_HO);
-        }
-        if (giamHo.cccd().equals(cccd)) {
-            throw new LoiNghiepVu(MaLoi.NGUOI_GIAM_HO_KHONG_HOP_LE,
-                    "loi.NGUOI_GIAM_HO_KHONG_HOP_LE.trungCccd");
         }
         if (giamHo.ngaySinh() != null && tuoi(giamHo.ngaySinh(), ngayKham) < TUOI_THANH_NIEN) {
             throw new LoiNghiepVu(MaLoi.NGUOI_GIAM_HO_KHONG_HOP_LE, "loi.NGUOI_GIAM_HO_KHONG_HOP_LE.chuaDuTuoi");
@@ -428,54 +427,44 @@ public class DatLichServiceImpl implements DatLichService {
         }
     }
 
-    /** Đặt cho bản thân: đối chiếu CCCD nhập vào với hồ sơ bệnh nhân của tài khoản. */
-    private boolean canTaoHoSoCuaTaiKhoan(TaiKhoan taiKhoan, String cccd) {
+    /**
+     * Đặt cho bản thân: id hồ sơ đã liên kết của tài khoản, null nếu tài khoản chưa có hồ sơ. Họ tên / ngày sinh nhập vào
+     * phải khớp hồ sơ đó; đặt cho người khác thì không chọn "đặt cho bản thân".
+     */
+    private Long hoSoCuaTaiKhoanKhiDatChoBanThan(TaiKhoan taiKhoan, BenhNhanRequest benhNhan) {
         Optional<HoSoBenhNhan> cuaTaiKhoan = hoSoBenhNhanRepository.findByTaiKhoanId(taiKhoan.getId());
         if (cuaTaiKhoan.isEmpty()) {
-            if (hoSoBenhNhanRepository.existsByCccd(cccd)) {
-                // Gắn hồ sơ đã có vào tài khoản phải qua xác minh, việc đặt lịch không tự gắn
-                throw new LoiNghiepVu(MaLoi.CCCD_DA_CO_HO_SO, "loi.CCCD_DA_CO_HO_SO.datLich");
-            }
-            return true;
+            return null;
         }
         HoSoBenhNhan hoSo = cuaTaiKhoan.get();
         if (hoSo.getTrangThaiLienKet() != TrangThaiLienKet.DA_LIEN_KET) {
             throw new LoiNghiepVu(MaLoi.HO_SO_CHO_XAC_MINH);
         }
-        if (!hoSo.getCccd().equals(cccd)) {
+        if (!khop(hoSo.getHoTen(), hoSo.getNgaySinh(), benhNhan.hoTen(), benhNhan.ngaySinh())) {
             throw new LoiNghiepVu(MaLoi.THONG_TIN_BENH_NHAN_KHONG_KHOP,
                     "loi.THONG_TIN_BENH_NHAN_KHONG_KHOP.datLich");
         }
-        return false;
+        return hoSo.getId();
     }
 
-    /** CCCD (hoặc khoá nhận diện của trẻ chưa có CCCD) chưa có hồ sơ thì tạo mới. */
-    private DaTim<HoSoBenhNhan> timHoacTaoHoSo(BenhNhanRequest benhNhan, String cccd, NguoiGiamHoRequest giamHo,
-            TaiKhoan chuHoSoMoi, LocalDateTime gioBatDauKhung, LocalDateTime gioKetThucKhung, LocalDateTime bayGio) {
-        // Người khám dưới 18 tuổi chưa có CCCD: dùng khoá nhận diện
-        String khoaNhanDien = giamHo == null ? null
-                : KhoaNhanDien.tao(benhNhan.hoTen(), benhNhan.ngaySinh(), giamHo.cccd());
-        Optional<HoSoBenhNhan> daCo;
-        if (cccd == null) {
-            // Chưa có CCCD: cùng họ tên, ngày sinh và CCCD người giám hộ là cùng 1 hồ sơ
-            daCo = hoSoBenhNhanRepository.findByKhoaNhanDienForUpdate(khoaNhanDien);
-        } else {
-            daCo = hoSoBenhNhanRepository.findByCccdForUpdate(cccd);
-            if (daCo.isEmpty() && khoaNhanDien != null && chuHoSoMoi == null) {
-                // Trẻ từng đặt lịch khi chưa có CCCD, nay đã có: điền CCCD vào hồ sơ cũ thay vì tạo hồ sơ thứ 2
-                daCo = hoSoBenhNhanRepository.findByKhoaNhanDienForUpdate(khoaNhanDien)
-                        .filter(hoSo -> hoSo.getCccd() == null);
-                daCo.ifPresent(hoSo -> hoSo.setCccd(cccd));
-            }
-        }
+    /**
+     * Hồ sơ của lần đặt, khoá dòng. Đặt cho bản thân khi tài khoản đã có hồ sơ: hồ sơ đó. Còn lại: hồ sơ id nhỏ nhất có 1
+     * trong các SĐT tra, cùng ngày sinh (hoặc chưa có) và cùng họ tên chuẩn hoá; cùng SĐT mà khác họ tên hoặc ngày sinh là
+     * người khác. Không có thì tạo hồ sơ mới (chưa có CCCD, số BHYT), gắn vào tài khoản chỉ khi {@code chuHoSoMoi}.
+     * Hồ sơ có sẵn không bao giờ được gắn vào tài khoản ở đây: việc đó qua xác minh.
+     */
+    private HoSoBenhNhan timHoacTaoHoSo(BenhNhanRequest benhNhan, Collection<String> cacSoDienThoai,
+            Long idHoSoCuaTaiKhoan, TaiKhoan chuHoSoMoi, LocalDateTime gioBatDauKhung, LocalDateTime gioKetThucKhung,
+            LocalDateTime bayGio) {
+        Optional<HoSoBenhNhan> daCo = idHoSoCuaTaiKhoan != null
+                ? hoSoBenhNhanRepository.findByIdForUpdate(idHoSoCuaTaiKhoan)
+                : hoSoBenhNhanRepository.timTheoSoDienThoaiVaNgaySinhForUpdate(cacSoDienThoai, benhNhan.ngaySinh())
+                        .stream()
+                        .filter(hoSo -> ChuanHoaTen.giongNhau(hoSo.getHoTen(), benhNhan.hoTen()))
+                        .findFirst();
         if (daCo.isEmpty()) {
             HoSoBenhNhan hoSo = new HoSoBenhNhan();
-            hoSo.setCccd(cccd);
-            if (cccd == null) {
-                hoSo.setKhoaNhanDien(khoaNhanDien);
-            }
             hoSo.setDiaChi(rongThanhNull(benhNhan.diaChi()));
-            hoSo.setSoBaoHiemYTe(rongThanhNull(benhNhan.soBaoHiemYTe()));
             hoSo.setHoTen(ChuanHoaTen.gon(benhNhan.hoTen()));
             hoSo.setNgaySinh(benhNhan.ngaySinh());
             hoSo.setGioiTinh(benhNhan.gioiTinh());
@@ -484,19 +473,11 @@ public class DatLichServiceImpl implements DatLichService {
                 hoSo.setTaiKhoan(chuHoSoMoi);
                 hoSo.setTrangThaiLienKet(TrangThaiLienKet.DA_LIEN_KET);
             }
-            // 2 request cùng lúc tạo cùng hồ sơ: request sau vi phạm UNIQUE -> 409 XUNG_DOT_DU_LIEU
-            return new DaTim<>(hoSoBenhNhanRepository.saveAndFlush(hoSo), false);
-        }
-        if (chuHoSoMoi != null) {
-            throw new LoiNghiepVu(MaLoi.CCCD_DA_CO_HO_SO);
+            // 2 lần đặt cùng lúc tạo hồ sơ cho cùng 1 tài khoản: lần sau vi phạm UNIQUE id_tai_khoan -> 409
+            return hoSoBenhNhanRepository.saveAndFlush(hoSo);
         }
         HoSoBenhNhan hoSo = daCo.get();
-        boolean khacThongTin = !khop(hoSo.getHoTen(), hoSo.getNgaySinh(), benhNhan.hoTen(), benhNhan.ngaySinh());
         kiemTraTrungGioVaGioiHanCuaHoSo(hoSo, gioBatDauKhung, gioKetThucKhung, bayGio);
-        if (khacThongTin) {
-            // Chưa đối chiếu được người đặt có đúng là người của hồ sơ: không ghi gì vào hồ sơ
-            return new DaTim<>(hoSo, true);
-        }
         if (hoSo.getNgaySinh() == null) {
             hoSo.setNgaySinh(benhNhan.ngaySinh());
         }
@@ -506,38 +487,17 @@ public class DatLichServiceImpl implements DatLichService {
         if (hoSo.getDiaChi() == null) {
             hoSo.setDiaChi(rongThanhNull(benhNhan.diaChi()));
         }
-        if (hoSo.getSoBaoHiemYTe() == null) {
-            hoSo.setSoBaoHiemYTe(rongThanhNull(benhNhan.soBaoHiemYTe()));
-        }
-        return new DaTim<>(hoSo, false);
+        return hoSo;
     }
 
-    /**
-     * Dùng lại người giám hộ đã khai cho hồ sơ (bản sao thông tin ở lịch hẹn sớm nhất cùng hồ sơ + CCCD); thông tin nhập
-     * khác thì đánh dấu cần đối chiếu. Lần đặt đang giữ khoá dòng hồ sơ nên không có lần đặt nào khác chen vào nhóm này.
-     */
-    private DaTim<NguoiGiamHo> timHoacTaoNguoiGiamHo(HoSoBenhNhan hoSo, NguoiGiamHoRequest giamHo) {
-        Optional<NguoiGiamHo> daCo = nguoiGiamHoRepository
-                .findFirstByHoSoBenhNhanIdAndNguoiGiamHoCccdOrderByIdAsc(hoSo.getId(), giamHo.cccd())
-                .map(lichHen -> new NguoiGiamHo(lichHen.getNguoiGiamHo()));
-        if (daCo.isEmpty()) {
-            NguoiGiamHo nguoiGiamHo = new NguoiGiamHo();
-            nguoiGiamHo.setHoTen(ChuanHoaTen.gon(giamHo.hoTen()));
-            nguoiGiamHo.setQuanHe(giamHo.quanHe());
-            nguoiGiamHo.setSoDienThoai(giamHo.soDienThoai());
-            nguoiGiamHo.setCccd(giamHo.cccd());
-            nguoiGiamHo.setNgaySinh(giamHo.ngaySinh());
-            return new DaTim<>(nguoiGiamHo, false);
-        }
-        NguoiGiamHo nguoiGiamHo = daCo.get();
-        if (!khop(nguoiGiamHo.getHoTen(), nguoiGiamHo.getNgaySinh(), giamHo.hoTen(), giamHo.ngaySinh())) {
-            return new DaTim<>(nguoiGiamHo, true);
-        }
-        if (nguoiGiamHo.getNgaySinh() == null && giamHo.ngaySinh() != null) {
-            nguoiGiamHoRepository.ghiNgaySinh(hoSo.getId(), giamHo.cccd(), giamHo.ngaySinh());
-            nguoiGiamHo.setNgaySinh(giamHo.ngaySinh());
-        }
-        return new DaTim<>(nguoiGiamHo, false);
+    /** Người giám hộ đúng như người đặt nhập cho lần đặt này (không có CCCD). */
+    private static NguoiGiamHo taoNguoiGiamHo(NguoiGiamHoRequest giamHo) {
+        NguoiGiamHo nguoiGiamHo = new NguoiGiamHo();
+        nguoiGiamHo.setHoTen(ChuanHoaTen.gon(giamHo.hoTen()));
+        nguoiGiamHo.setQuanHe(giamHo.quanHe());
+        nguoiGiamHo.setSoDienThoai(giamHo.soDienThoai());
+        nguoiGiamHo.setNgaySinh(giamHo.ngaySinh());
+        return nguoiGiamHo;
     }
 
     /** Họ tên giống nhau (không xét dấu, hoa thường) và ngày sinh trùng hoặc đang trống. */

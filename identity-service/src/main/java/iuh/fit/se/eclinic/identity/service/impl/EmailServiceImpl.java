@@ -166,6 +166,11 @@ public class EmailServiceImpl implements EmailService {
 
     /** Gửi 1 email; {@code lienKet} chỉ để ghi log ở chế độ console, null nếu không có. */
     private void gui(String nguoiNhan, String khoaTieuDe, Thu thu, String lienKet) {
+        // Tài khoản chỉ đăng ký bằng số điện thoại chưa có email (đổi mật khẩu, vô hiệu hoá, ...): bỏ qua
+        if (nguoiNhan == null || nguoiNhan.isBlank()) {
+            log.info("Bỏ qua email '{}': tài khoản chưa có email", khoaTieuDe);
+            return;
+        }
         String tieuDe = messageSource.getMessage(khoaTieuDe, null, khoaTieuDe, thu.ngonNgu.locale());
         // Dựng nội dung cả ở chế độ console để câu sai mẫu lộ ra ngay khi dev
         String html = thu.xong();

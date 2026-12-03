@@ -10,10 +10,20 @@ import org.springframework.data.jpa.repository.Query;
 import iuh.fit.se.eclinic.common.entity.identity.TaiKhoan;
 import iuh.fit.se.eclinic.common.enums.TrangThaiTaiKhoan;
 import iuh.fit.se.eclinic.common.enums.VaiTro;
+import iuh.fit.se.eclinic.identity.util.ChuanHoa;
 
 public interface TaiKhoanRepository extends JpaRepository<TaiKhoan, Long> {
 
     Optional<TaiKhoan> findByEmail(String email);
+
+    Optional<TaiKhoan> findBySoDienThoai(String soDienThoai);
+
+    /** Tên đăng nhập dạng SĐT tra theo SĐT (đã bỏ ký tự phân cách), còn lại tra theo email (đã chuẩn hoá). */
+    default Optional<TaiKhoan> timTheoTenDangNhap(String tenDangNhap) {
+        return ChuanHoa.laSoDienThoai(tenDangNhap)
+                ? findBySoDienThoai(ChuanHoa.soDienThoai(tenDangNhap))
+                : findByEmail(ChuanHoa.email(tenDangNhap));
+    }
 
     Optional<TaiKhoan> findByGoogleId(String googleId);
 

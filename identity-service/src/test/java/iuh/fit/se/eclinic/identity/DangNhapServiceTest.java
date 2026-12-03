@@ -12,6 +12,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
@@ -89,6 +90,24 @@ class DangNhapServiceTest extends KiemThuTichHop {
 
         assertMaLoi(() -> dangNhap(taiKhoan.getEmail(), matKhau72Byte + "x"), MaLoi.SAI_THONG_TIN_DANG_NHAP);
         assertThat(dangNhap(taiKhoan.getEmail(), matKhau72Byte).accessToken()).isNotBlank();
+    }
+
+    @Test
+    void dangNhapBangSoDienThoaiKhongEmailVaDemSaiChungVoiEmail() {
+        TaiKhoan chiSdt = taoTaiKhoan(TrangThaiTaiKhoan.DA_KICH_HOAT, MAT_KHAU);
+        chiSdt.setEmail(null);
+        chiSdt.setSoDienThoai(soDienThoaiMoi());
+        taiKhoanRepository.save(chiSdt);
+        String soCoPhanCach = chiSdt.getSoDienThoai().substring(0, 4) + " " + chiSdt.getSoDienThoai().substring(4);
+        DangNhapResponse ketQua = dangNhap(soCoPhanCach, MAT_KHAU);
+        // Không email thì access token không có claim "email"
+        assertThat(jwtDecoder.decode(ketQua.accessToken()).getClaims()).doesNotContainKey(JwtConfig.CLAIM_EMAIL);
+
+        TaiKhoan caHai = taoTaiKhoan(TrangThaiTaiKhoan.DA_KICH_HOAT, MAT_KHAU);
+        caHai.setSoDienThoai(soDienThoaiMoi());
+        taiKhoanRepository.save(caHai);
+        saiNhieuLan(caHai.getSoDienThoai(), 5);
+        assertMaLoi(() -> dangNhap(caHai.getEmail(), MAT_KHAU), MaLoi.DANG_NHAP_SAI_QUA_NHIEU);
     }
 
     @Test
@@ -215,6 +234,10 @@ class DangNhapServiceTest extends KiemThuTichHop {
                 .isInstanceOf(LoiNghiepVu.class)
                 .extracting(e -> ((LoiNghiepVu) e).getMaLoi())
                 .isEqualTo(maLoi);
+    }
+
+    private static String soDienThoaiMoi() {
+        return "08" + String.format("%08d", ThreadLocalRandom.current().nextInt(100_000_000));
     }
 
     private static String emailMoi() {
