@@ -15,6 +15,7 @@ public record HoSoBenhNhanDongResponse(
         GioiTinh gioiTinh,
         String soDienThoai,
         String cccdChe,
+        String diaChi,
         boolean coTaiKhoan,
         TrangThaiLienKet trangThaiLienKet,
         long soLichHen,

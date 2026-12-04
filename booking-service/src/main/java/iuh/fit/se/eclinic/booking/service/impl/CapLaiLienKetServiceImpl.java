@@ -12,14 +12,17 @@ import org.springframework.transaction.annotation.Transactional;
 import iuh.fit.se.eclinic.booking.config.PhieuKhamProperties;
 import iuh.fit.se.eclinic.booking.dto.request.CapLaiLienKetRequest;
 import iuh.fit.se.eclinic.booking.dto.request.KhachCapLaiLienKetRequest;
+import iuh.fit.se.eclinic.booking.dto.request.TraCuuPhieuKhamRequest;
 import iuh.fit.se.eclinic.booking.dto.response.CapLaiLienKetResponse;
 import iuh.fit.se.eclinic.booking.dto.response.LichHenTrongCaResponse;
+import iuh.fit.se.eclinic.booking.dto.response.TraCuuPhieuKhamResponse;
 import iuh.fit.se.eclinic.booking.mapper.LichHenMapper;
 import iuh.fit.se.eclinic.booking.repository.HoSoBenhAnChiDocRepository;
 import iuh.fit.se.eclinic.booking.repository.LichHenRepository;
 import iuh.fit.se.eclinic.booking.repository.SoDienThoaiHoSoRepository;
 import iuh.fit.se.eclinic.booking.service.CapLaiLienKetService;
 import iuh.fit.se.eclinic.booking.service.GioiHanCapLaiLienKetService;
+import iuh.fit.se.eclinic.booking.service.GioiHanTraCuuPhieuKhamService;
 import iuh.fit.se.eclinic.booking.service.LichSuLichHenService;
 import iuh.fit.se.eclinic.booking.service.NguoiThucHien;
 import iuh.fit.se.eclinic.booking.service.QuanLyCaService;
@@ -45,6 +48,7 @@ import lombok.extern.slf4j.Slf4j;
 public class CapLaiLienKetServiceImpl implements CapLaiLienKetService {
 
     private static final int SO_LICH_HEN_TOI_DA = 50;
+    private static final int SO_KY_TU_DOI_CHIEU = 4;
 
     private final LichHenRepository lichHenRepository;
     private final SoDienThoaiHoSoRepository soDienThoaiHoSoRepository;
@@ -52,6 +56,7 @@ public class CapLaiLienKetServiceImpl implements CapLaiLienKetService {
     private final QuanLyCaService quanLyCaService;
     private final TaiKhoanService taiKhoanService;
     private final GioiHanCapLaiLienKetService gioiHanCapLaiLienKetService;
+    private final GioiHanTraCuuPhieuKhamService gioiHanTraCuuPhieuKhamService;
     private final LichSuLichHenService lichSuLichHenService;
     private final ThongBaoLichHenService thongBaoLichHenService;
     private final PhieuKhamProperties phieuKhamProperties;
@@ -97,6 +102,25 @@ public class CapLaiLienKetServiceImpl implements CapLaiLienKetService {
         lichSuLichHenService.ghi(hienHanh, SuKienLichHen.CAP_LAI_LIEN_KET, NguoiThucHien.KHACH,
                 VanBanHeThong.ghi("heThong.capLaiQuaEmail", CheThongTin.email(email)), null);
         log.info("Khách xin cấp lại liên kết lịch hẹn id={}: đã ghi email", hienHanh.getId());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public TraCuuPhieuKhamResponse khachTraCuu(TraCuuPhieuKhamRequest request, String diaChiIp) {
+        String maTraCuu = request.maTraCuu().trim().toUpperCase(Locale.ROOT);
+        String bonSoCuoi = request.bonSoCuoi().trim();
+        gioiHanTraCuuPhieuKhamService.kiemTraKhoa(maTraCuu, diaChiIp);
+        LichHen hienHanh = lichHenRepository.timTheoMaTraCuu(maTraCuu).map(this::hienHanh).orElse(null);
+        if (hienHanh == null || !khopBonSoCuoi(hienHanh, bonSoCuoi)) {
+            gioiHanTraCuuPhieuKhamService.ghiNhanSai(maTraCuu, diaChiIp);
+            log.info("Khách mở phiếu khám bằng mã tra cứu {} (lịch hẹn id={}): không có mã hoặc 4 số cuối không khớp",
+                    maTraCuu, hienHanh == null ? null : hienHanh.getId());
+            // Mã không có và 4 số cuối sai cùng 1 lỗi, không lộ mã nào có thật
+            throw new LoiNghiepVu(MaLoi.KHONG_TIM_THAY, "loi.KHONG_TIM_THAY.traCuuPhieuKham");
+        }
+        gioiHanTraCuuPhieuKhamService.xoa(maTraCuu);
+        log.info("Khách mở phiếu khám bằng mã tra cứu {}: lịch hẹn id={}", maTraCuu, hienHanh.getId());
+        return new TraCuuPhieuKhamResponse(hienHanh.getMaTokenPhieuKham());
     }
 
     @Override
@@ -177,6 +201,23 @@ public class CapLaiLienKetServiceImpl implements CapLaiLienKetService {
 
     /** Cùng thứ tự ưu tiên với hủy / đổi bằng link phiếu khám: SĐT liên hệ, rồi SĐT người giám hộ, rồi SĐT hồ sơ. */
     private static boolean soDienThoaiKhop(LichHen lichHen, String soDienThoai) {
+        return bang(soDienThoaiDoiChieu(lichHen), soDienThoai);
+    }
+
+    /** 4 số cuối của cùng SĐT mà {@link #soDienThoaiKhop} đối chiếu, so sánh thời gian hằng. */
+    private static boolean khopBonSoCuoi(LichHen lichHen, String bonSoCuoi) {
+        String daLuu = soDienThoaiDoiChieu(lichHen);
+        if (daLuu == null || daLuu.length() < SO_KY_TU_DOI_CHIEU) {
+            return false;
+        }
+        return bang(daLuu.substring(daLuu.length() - SO_KY_TU_DOI_CHIEU), bonSoCuoi);
+    }
+
+    /**
+     * SĐT liên hệ của lịch hẹn, rồi SĐT người giám hộ, rồi SĐT hồ sơ bệnh nhân. Email lịch hẹn
+     * ({@link ThongBaoLichHenServiceImpl}) in đúng SĐT này để khách biết 4 số cuối dùng tra cứu phiếu khám.
+     */
+    static String soDienThoaiDoiChieu(LichHen lichHen) {
         String daLuu = lichHen.getSoDienThoaiLienHe();
         if (daLuu == null && lichHen.getNguoiGiamHo() != null) {
             daLuu = lichHen.getNguoiGiamHo().getSoDienThoai();
@@ -184,7 +225,7 @@ public class CapLaiLienKetServiceImpl implements CapLaiLienKetService {
         if (daLuu == null) {
             daLuu = lichHen.getHoSoBenhNhan().getSoDienThoai();
         }
-        return bang(daLuu, soDienThoai);
+        return daLuu;
     }
 
     private static boolean bang(String daLuu, String daNhap) {

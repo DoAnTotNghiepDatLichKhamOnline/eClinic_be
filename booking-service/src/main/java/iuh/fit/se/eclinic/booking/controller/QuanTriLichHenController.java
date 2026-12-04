@@ -1,6 +1,8 @@
 package iuh.fit.se.eclinic.booking.controller;
 
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -54,7 +56,8 @@ public class QuanTriLichHenController {
 
     @Operation(summary = "Lịch hẹn toàn viện có giờ khám trong [tuNgay, denNgay] (mặc định từ hôm nay, 31 ngày; tối đa 366"
             + " ngày), sớm nhất trước. Lọc theo chuyên khoa, bác sĩ, phòng, trạng thái, kênh đặt, cần đổi lịch, cần đối"
-            + " chiếu; tuKhoa = mã ECL-... đầy đủ, CCCD 12 số (người khám / người giám hộ) hoặc 1 phần họ tên, SĐT, email")
+            + " chiếu; trangThai: 1 hoặc nhiều, cách nhau dấu phẩy (không gửi = mọi trạng thái); tuKhoa = mã ECL-... đầy"
+            + " đủ, CCCD 12 số (người khám / người giám hộ) hoặc 1 phần họ tên, SĐT, email")
     @GetMapping
     public PhanHoiApi<TrangDuLieu<LichHenTrongCaResponse>> danhSach(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tuNgay,
@@ -62,7 +65,7 @@ public class QuanTriLichHenController {
             @RequestParam(required = false) Long idChuyenKhoa,
             @RequestParam(required = false) Long idBacSi,
             @RequestParam(required = false) Long idPhongKham,
-            @RequestParam(required = false) TrangThaiLichHen trangThai,
+            @RequestParam(required = false) List<TrangThaiLichHen> trangThai,
             @RequestParam(required = false) KenhDatLich kenhDat,
             @RequestParam(required = false) Boolean canDoiLich,
             @RequestParam(required = false) Boolean canDoiChieu,
@@ -71,6 +74,22 @@ public class QuanTriLichHenController {
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int kichThuoc) {
         return PhanHoiApi.ok(quanTriLichHenService.danhSach(tuNgay, denNgay, idChuyenKhoa, idBacSi, idPhongKham,
                 trangThai, kenhDat, canDoiLich, canDoiChieu, tuKhoa, trang, kichThuoc));
+    }
+
+    @Operation(summary = "Số lịch hẹn theo từng trạng thái, cùng bộ lọc với danh sách (không lọc trạng thái)")
+    @GetMapping("/dem-theo-trang-thai")
+    public PhanHoiApi<Map<TrangThaiLichHen, Long>> demTheoTrangThai(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tuNgay,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate denNgay,
+            @RequestParam(required = false) Long idChuyenKhoa,
+            @RequestParam(required = false) Long idBacSi,
+            @RequestParam(required = false) Long idPhongKham,
+            @RequestParam(required = false) KenhDatLich kenhDat,
+            @RequestParam(required = false) Boolean canDoiLich,
+            @RequestParam(required = false) Boolean canDoiChieu,
+            @RequestParam(required = false) String tuKhoa) {
+        return PhanHoiApi.ok(quanTriLichHenService.demTheoTrangThai(tuNgay, denNgay, idChuyenKhoa, idBacSi,
+                idPhongKham, kenhDat, canDoiLich, canDoiChieu, tuKhoa));
     }
 
     @Operation(summary = "Đặt lịch thay người gọi tổng đài / người đến quầy: cùng form và quy tắc với khách đặt (khung"

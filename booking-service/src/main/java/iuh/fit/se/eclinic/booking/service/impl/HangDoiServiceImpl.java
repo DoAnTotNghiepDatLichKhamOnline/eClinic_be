@@ -45,11 +45,14 @@ import lombok.extern.slf4j.Slf4j;
 @Transactional(readOnly = true)
 public class HangDoiServiceImpl implements HangDoiService {
 
-    /** Lịch hẹn có mặt trong hàng đợi (DA_HOAN_THANH hiện là đã khám, KHONG_DEN của ngày đã qua hiện là vắng mặt). */
-    private static final Set<TrangThaiLichHen> TRONG_HANG_DOI = EnumSet.of(TrangThaiLichHen.DA_XAC_NHAN,
-            TrangThaiLichHen.DA_HOAN_THANH, TrangThaiLichHen.KHONG_DEN);
     /** Lịch hẹn còn khám được (như KhamBenhServiceImpl ở medical-service). */
     private static final Set<TrangThaiLichHen> KHAM_DUOC = EnumSet.of(TrangThaiLichHen.DA_XAC_NHAN);
+
+    /** Thứ tự hàng đợi, như {@code LichHenRepository.timIdChoKhamCuaCa}: người được đưa lại hàng đợi sau cùng. */
+    private static final Comparator<LichHen> THU_TU_HANG_DOI = Comparator
+            .comparing(LichHen::getXepLaiLuc, Comparator.nullsFirst(Comparator.naturalOrder()))
+            .thenComparing(LichHen::getSoThuTu)
+            .thenComparing(LichHen::getId);
 
     private final TaiKhoanService taiKhoanService;
     private final BacSiChiDocRepository bacSiChiDocRepository;
@@ -98,7 +101,28 @@ public class HangDoiServiceImpl implements HangDoiService {
         LichHen lichHen = khoaLichHenHomNay(bacSi, idLichHen);
         if (lichHen.getTrangThaiHangDoi() != TrangThaiHangDoi.VANG_MAT) {
             lichHen.setTrangThaiHangDoi(TrangThaiHangDoi.VANG_MAT);
+            lichHen.setXepLaiLuc(null);
             log.info("Bác sĩ id={} đánh dấu vắng mặt lịch hẹn id={}", bacSi.getId(), idLichHen);
+        }
+        return docHangDoi(bacSi.getId(), LocalDate.now());
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public HangDoiResponse xepLaiHangDoi(Long idTaiKhoanBacSi, Long idLichHen) {
+        BacSi bacSi = khoaBacSi(idTaiKhoanBacSi);
+        LichHen lichHen = khoaLichHenHomNay(bacSi, idLichHen);
+        switch (lichHen.getTrangThaiHangDoi()) {
+            case VANG_MAT -> {
+                lichHen.setTrangThaiHangDoi(TrangThaiHangDoi.CHO_KHAM);
+                // Cắt về micro giây như cột DATETIME(6), như goiLuc
+                lichHen.setXepLaiLuc(LocalDateTime.now().truncatedTo(ChronoUnit.MICROS));
+                log.info("Bác sĩ id={} đưa lịch hẹn id={} lại hàng đợi", bacSi.getId(), idLichHen);
+            }
+            case CHO_KHAM -> {
+                // Đang chờ (vd bấm 2 lần): giữ nguyên chỗ trong hàng đợi
+            }
+            default -> throw new LoiNghiepVu(MaLoi.KHONG_PHAI_VANG_MAT);
         }
         return docHangDoi(bacSi.getId(), LocalDate.now());
     }
@@ -123,20 +147,16 @@ public class HangDoiServiceImpl implements HangDoiService {
         return lichHen;
     }
 
-    /** Đang khám chính bệnh nhân này thì giữ nguyên (bấm lại không đổi giờ gọi). */
+    /**
+     * Gọi vào khám; bác sĩ gọi được người khác khi vẫn còn người đang khám (chờ cận lâm sàng). Đang khám chính bệnh nhân
+     * này thì giữ nguyên (bấm lại không đổi giờ gọi).
+     */
     private void goiVaoKham(BacSi bacSi, LichHen lichHen) {
         if (lichHen.getTrangThaiHangDoi() == TrangThaiHangDoi.DANG_KHAM) {
             return;
         }
-        LocalDate homNay = LocalDate.now();
-        lichHenRepository.timDangKhamCuaBacSi(bacSi.getId(), TrangThaiHangDoi.DANG_KHAM, KHAM_DUOC,
-                homNay.atStartOfDay(), homNay.plusDays(1).atStartOfDay(), lichHen.getId())
-                .stream().findFirst()
-                .ifPresent(dangKham -> {
-                    throw new LoiNghiepVu(MaLoi.DANG_KHAM_BENH_NHAN_KHAC, "loi.DANG_KHAM_BENH_NHAN_KHAC.ten",
-                            dangKham.getHoSoBenhNhan().getHoTen(), dangKham.getSoThuTu());
-                });
         lichHen.setTrangThaiHangDoi(TrangThaiHangDoi.DANG_KHAM);
+        lichHen.setXepLaiLuc(null);
         // Cắt về micro giây như cột DATETIME(6): phản hồi ngay sau khi gọi và các lần đọc sau trả cùng 1 giá trị
         lichHen.setGoiLuc(LocalDateTime.now().truncatedTo(ChronoUnit.MICROS));
         log.info("Bác sĩ id={} gọi lịch hẹn id={} vào khám", bacSi.getId(), lichHen.getId());
@@ -151,8 +171,8 @@ public class HangDoiServiceImpl implements HangDoiService {
                 .toList();
         Map<Long, List<LichHen>> theoCa = lichHenRepository
                 .timCuaBacSiTrongKhoang(idBacSi, ngay.atStartOfDay(), ngay.plusDays(1).atStartOfDay()).stream()
-                .filter(lichHen -> TRONG_HANG_DOI.contains(lichHen.getTrangThai()) && !lichHen.isCanDoiLich())
-                .sorted(Comparator.comparing(LichHen::getSoThuTu).thenComparing(LichHen::getId))
+                .filter(LichHen::trongHangDoi)
+                .sorted(THU_TU_HANG_DOI)
                 .collect(Collectors.groupingBy(lichHen -> lichHen.getKhungGio().getLichLamViec().getId()));
         List<CaHangDoi> ketQua = cacCa.stream()
                 .map(ca -> toCaHangDoi(ca, theoCa.getOrDefault(ca.getId(), List.of()), homNay))
@@ -166,14 +186,17 @@ public class HangDoiServiceImpl implements HangDoiService {
         SoLuong soLuong = new SoLuong(cacLichHen.size(), demTheo(dem, TrangThaiHangDoi.CHO_KHAM),
                 demTheo(dem, TrangThaiHangDoi.DANG_KHAM), demTheo(dem, TrangThaiHangDoi.VANG_MAT),
                 demTheo(dem, TrangThaiHangDoi.DA_KHAM));
-        Long idDangKham = idDauTien(cacLichHen, TrangThaiHangDoi.DANG_KHAM);
+        List<Long> cacIdDangKham = cacLichHen.stream()
+                .filter(lichHen -> lichHen.hangDoiHienThi() == TrangThaiHangDoi.DANG_KHAM)
+                .map(LichHen::getId)
+                .toList();
         Long idTiepTheo = homNay ? idDauTien(cacLichHen, TrangThaiHangDoi.CHO_KHAM) : null;
         List<LuotHangDoi> cacLuot = cacLichHen.stream()
                 .map(lichHen -> new LuotHangDoi(lichHen.hangDoiHienThi(), lichHen.getGoiLuc(),
                         lichHenMapper.toTrongCaResponse(lichHen, false)))
                 .toList();
         return new CaHangDoi(ca.getId(), BuoiKham.cua(ca.getGioBatDau()), ca.getGioBatDau(), ca.getGioKetThuc(),
-                caKhamMapper.toPhongKhamTomTat(ca.getPhongKham()), soLuong, idDangKham, idTiepTheo, cacLuot);
+                caKhamMapper.toPhongKhamTomTat(ca.getPhongKham()), soLuong, cacIdDangKham, idTiepTheo, cacLuot);
     }
 
     private static int demTheo(Map<TrangThaiHangDoi, Long> dem, TrangThaiHangDoi trangThai) {

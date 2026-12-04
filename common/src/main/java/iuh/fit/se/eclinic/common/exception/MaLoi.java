@@ -106,12 +106,12 @@ public enum MaLoi {
     THIEU_DINH_DANH_BENH_NHAN(HttpStatus.CONFLICT),
 
     // Hàng đợi khám của bác sĩ
-    /** Bác sĩ đang khám 1 bệnh nhân khác chưa ghi nhận kết quả: chỉ 1 bệnh nhân đang khám mỗi lúc. */
-    DANG_KHAM_BENH_NHAN_KHAC(HttpStatus.CONFLICT),
     /** Ca không còn bệnh nhân nào chờ gọi. */
     HANG_DOI_TRONG(HttpStatus.CONFLICT),
-    /** Chỉ gọi / đánh dấu vắng mặt được trong ngày khám của lịch hẹn. */
+    /** Chỉ gọi / đánh dấu vắng mặt / đưa lại hàng đợi được trong ngày khám của lịch hẹn. */
     KHONG_PHAI_NGAY_KHAM(HttpStatus.CONFLICT),
+    /** Chỉ đưa lại hàng đợi được lịch hẹn đang vắng mặt. */
+    KHONG_PHAI_VANG_MAT(HttpStatus.CONFLICT),
 
     // Ca làm việc, yêu cầu đổi ca / xin nghỉ
     CA_KHONG_SUA_DUOC(HttpStatus.CONFLICT),

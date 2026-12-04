@@ -129,13 +129,23 @@ public interface LichHenRepository extends JpaRepository<LichHen, Long> {
             """)
     List<SoLichHenTheoHoSo> demTheoHoSo(Collection<Long> idCacHoSo);
 
-    /** Bộ lọc của {@link #timChoQuanTri}; {@code h} là hồ sơ bệnh nhân, {@code g} người giám hộ (left join). */
+    /** Số lịch hẹn của một trạng thái, dùng cho {@link #demChoQuanTriTheoTrangThai}. */
+    interface SoLichHenTheoTrangThai {
+
+        TrangThaiLichHen getTrangThai();
+
+        long getSoLichHen();
+    }
+
+    /**
+     * Bộ lọc chung (không gồm trạng thái) của {@link #timChoQuanTri} và {@link #demChoQuanTriTheoTrangThai};
+     * {@code h} là hồ sơ bệnh nhân, {@code g} người giám hộ (left join).
+     */
     String LOC_QUAN_TRI = """
             where k.gioBatDau >= :tu and k.gioBatDau < :den
               and (:idChuyenKhoa is null or b.chuyenKhoa.id = :idChuyenKhoa)
               and (:idBacSi is null or b.id = :idBacSi)
               and (:idPhongKham is null or l.phongKham.id = :idPhongKham)
-              and (:trangThai is null or l.trangThai = :trangThai)
               and (:kenhDat is null or l.kenhDat = :kenhDat)
               and (:canDoiLich is null or l.canDoiLich = :canDoiLich)
               and (:canDoiChieu is null or l.canDoiChieu = :canDoiChieu)
@@ -156,15 +166,30 @@ public interface LichHenRepository extends JpaRepository<LichHen, Long> {
             join fetch l.phongKham
             join fetch l.khungGio k
             join fetch k.lichLamViec
-            """ + LOC_QUAN_TRI + " order by k.gioBatDau asc, l.id asc", countQuery = """
+            """ + LOC_QUAN_TRI + " and l.trangThai in :trangThai order by k.gioBatDau asc, l.id asc",
+            countQuery = """
             select count(l) from LichHen l
             join l.hoSoBenhNhan h
             join l.bacSi b
             join l.khungGio k
-            """ + LOC_QUAN_TRI)
+            """ + LOC_QUAN_TRI + " and l.trangThai in :trangThai")
     Page<LichHen> timChoQuanTri(LocalDateTime tu, LocalDateTime den, Long idChuyenKhoa, Long idBacSi,
-            Long idPhongKham, TrangThaiLichHen trangThai, KenhDatLich kenhDat, Boolean canDoiLich,
+            Long idPhongKham, Collection<TrangThaiLichHen> trangThai, KenhDatLich kenhDat, Boolean canDoiLich,
             Boolean canDoiChieu, String ma, String cccd, String mau, Pageable pageable);
+
+    /**
+     * Số lịch hẹn theo từng trạng thái, cùng bộ lọc với {@link #timChoQuanTri} nhưng không lọc trạng thái;
+     * trạng thái không có lịch hẹn nào không có dòng.
+     */
+    @Query("""
+            select l.trangThai as trangThai, count(l) as soLichHen from LichHen l
+            join l.hoSoBenhNhan h
+            join l.bacSi b
+            join l.khungGio k
+            """ + LOC_QUAN_TRI + " group by l.trangThai")
+    List<SoLichHenTheoTrangThai> demChoQuanTriTheoTrangThai(LocalDateTime tu, LocalDateTime den, Long idChuyenKhoa,
+            Long idBacSi, Long idPhongKham, KenhDatLich kenhDat, Boolean canDoiLich, Boolean canDoiChieu, String ma,
+            String cccd, String mau);
 
     /** Lịch hẹn của 1 bác sĩ mà người khám hoặc người giám hộ có CCCD này, mới nhất trước. */
     @Query(LICH_HEN_KEM_CHI_TIET + """
@@ -183,6 +208,30 @@ public interface LichHenRepository extends JpaRepository<LichHen, Long> {
             countQuery = "select count(l) from LichHen l where l.hoSoBenhNhan.id = :idHoSoBenhNhan")
     Page<LichHen> timCuaHoSo(Long idHoSoBenhNhan, Pageable pageable);
 
+    /** Điều kiện lọc lượt đã khám của 1 hồ sơ cho quản trị viên: bác sĩ, chuyên khoa (tuỳ chọn) và giờ khám trong [tu, den). */
+    String LAN_KHAM_CUA_HO_SO = """
+            where l.hoSoBenhNhan.id = :idHoSo
+              and l.trangThai = :daKham
+              and (:idBacSi is null or b.id = :idBacSi)
+              and (:idChuyenKhoa is null or b.chuyenKhoa.id = :idChuyenKhoa)
+              and k.gioBatDau >= :tu
+              and k.gioBatDau < :den
+            """;
+
+    /** Các lượt đã khám ({@code daKham}) của 1 hồ sơ cho quản trị viên, giờ khám muộn nhất trước. */
+    @Query(value = LICH_HEN_KEM_CHI_TIET + LAN_KHAM_CUA_HO_SO + " order by k.gioBatDau desc, l.id desc",
+            countQuery = "select count(l) from LichHen l join l.bacSi b join l.khungGio k " + LAN_KHAM_CUA_HO_SO)
+    Page<LichHen> timLanKhamChoQuanTri(Long idHoSo, TrangThaiLichHen daKham, Long idBacSi, Long idChuyenKhoa,
+            LocalDateTime tu, LocalDateTime den, Pageable pageable);
+
+    /** Id mọi lượt đã khám ({@code daKham}) của 1 hồ sơ, giờ khám muộn nhất trước: để tìm lượt cũ hơn / mới hơn. */
+    @Query("""
+            select l.id from LichHen l join l.khungGio k
+            where l.hoSoBenhNhan.id = :idHoSo and l.trangThai = :daKham
+            order by k.gioBatDau desc, l.id desc
+            """)
+    List<Long> idLanKhamCuaHoSo(Long idHoSo, TrangThaiLichHen daKham);
+
     /** Lịch hẹn (mọi trạng thái) của 1 bác sĩ có giờ khám dự kiến trong [tu, den), theo giờ khám. */
     @Query(LICH_HEN_KEM_CHI_TIET + """
             where b.id = :idBacSi
@@ -192,31 +241,20 @@ public interface LichHenRepository extends JpaRepository<LichHen, Long> {
             """)
     List<LichHen> timCuaBacSiTrongKhoang(Long idBacSi, LocalDateTime tu, LocalDateTime den);
 
-    /** Id lịch hẹn của 1 ca đang chờ gọi vào khám, số thứ tự nhỏ nhất trước (hàng đợi khám). Đọc không khoá. */
+    /**
+     * Id lịch hẹn của 1 ca đang chờ gọi vào khám (hàng đợi khám): số thứ tự nhỏ nhất trước, người được đưa lại hàng đợi sau
+     * cùng (theo lúc đưa lại). Đọc không khoá.
+     */
     @Query("""
             select l.id from LichHen l
             where l.khungGio.lichLamViec.id = :idLichLamViec
               and l.trangThaiHangDoi = :choKham
               and l.trangThai in :trangThai
               and l.canDoiLich = false
-            order by l.soThuTu asc, l.id asc
+            order by l.xepLaiLuc asc nulls first, l.soThuTu asc, l.id asc
             """)
     List<Long> timIdChoKhamCuaCa(Long idLichLamViec, TrangThaiHangDoi choKham, Collection<TrangThaiLichHen> trangThai,
             Limit limit);
-
-    /** Lịch hẹn khác (trừ {@code idTru}) của bác sĩ đang khám mà chưa ghi nhận kết quả, giờ khám trong [tu, den). */
-    @Query("""
-            select l from LichHen l
-            where l.bacSi.id = :idBacSi
-              and l.trangThaiHangDoi = :dangKham
-              and l.trangThai in :trangThai
-              and l.canDoiLich = false
-              and l.khungGio.gioBatDau >= :tu
-              and l.khungGio.gioBatDau < :den
-              and l.id <> :idTru
-            """)
-    List<LichHen> timDangKhamCuaBacSi(Long idBacSi, TrangThaiHangDoi dangKham, Collection<TrangThaiLichHen> trangThai,
-            LocalDateTime tu, LocalDateTime den, Long idTru);
 
     /** Id các lịch hẹn của 1 ca đang ở 1 trong các trạng thái cho trước. Đọc không khoá. */
     @Query("select l.id from LichHen l where l.khungGio.lichLamViec.id = :idLichLamViec and l.trangThai in :trangThai")
@@ -389,23 +427,27 @@ public interface LichHenRepository extends JpaRepository<LichHen, Long> {
     boolean coLichTrongKhoang(Long idHoSoBenhNhan, Collection<TrangThaiLichHen> trangThai, LocalDateTime tu,
             LocalDateTime den);
 
-    /** Số lịch hẹn của hồ sơ ở các trạng thái cho trước, có giờ khám dự kiến từ {@code tu} trở đi. */
+    /** Số lịch hẹn của hồ sơ ở các trạng thái cho trước, có giờ khám dự kiến trong [{@code tu}, {@code den}). */
     @Query("""
             select count(l) from LichHen l
             where l.hoSoBenhNhan.id = :idHoSoBenhNhan
               and l.trangThai in :trangThai
               and l.khungGio.gioBatDau >= :tu
+              and l.khungGio.gioBatDau < :den
             """)
-    long demLichCuaHoSoTu(Long idHoSoBenhNhan, Collection<TrangThaiLichHen> trangThai, LocalDateTime tu);
+    long demLichCuaHoSoTrongKhoang(Long idHoSoBenhNhan, Collection<TrangThaiLichHen> trangThai, LocalDateTime tu,
+            LocalDateTime den);
 
-    /** Số lịch hẹn đặt bằng SĐT liên hệ này ở các trạng thái cho trước, có giờ khám dự kiến từ {@code tu} trở đi. */
+    /** Số lịch hẹn đặt bằng SĐT liên hệ này ở các trạng thái cho trước, có giờ khám dự kiến trong [{@code tu}, {@code den}). */
     @Query("""
             select count(l) from LichHen l
             where l.soDienThoaiLienHe = :soDienThoai
               and l.trangThai in :trangThai
               and l.khungGio.gioBatDau >= :tu
+              and l.khungGio.gioBatDau < :den
             """)
-    long demLichTheoSoDienThoaiTu(String soDienThoai, Collection<TrangThaiLichHen> trangThai, LocalDateTime tu);
+    long demLichTheoSoDienThoaiTrongKhoang(String soDienThoai, Collection<TrangThaiLichHen> trangThai,
+            LocalDateTime tu, LocalDateTime den);
 
     /** Id lịch hẹn đến hạn nhắc ở 1 mốc: còn hiệu lực, lượt khám trong ({@code tu}, {@code den}], chưa nhắc. */
     @Query("""
@@ -442,6 +484,17 @@ public interface LichHenRepository extends JpaRepository<LichHen, Long> {
      * {@code NguoiGiamHo} là {@code updatable = false} nên ghi bằng câu UPDATE riêng; lịch hẹn không có người giám hộ thì
      * không đổi dòng nào (CHECK ck_lich_hen_giam_ho). Xoá persistence context: bên gọi đọc lại lịch hẹn.
      */
+    /**
+     * Lịch hẹn đặt gần nhất (id lớn nhất) của hồ sơ có khai BHYT không, để điền sẵn form đặt lịch. {@code caHoSo}:
+     * xét mọi lịch của hồ sơ (hồ sơ đã liên kết với tài khoản); không thì chỉ lịch tài khoản này đặt. Rỗng: chưa có lịch.
+     */
+    @Query("""
+            select l.coBaoHiemYTe from LichHen l
+            where l.hoSoBenhNhan.id = :idHoSo and (:caHoSo = true or l.taiKhoanDat.id = :idTaiKhoan)
+            order by l.id desc
+            """)
+    List<Boolean> timKhaiBaoHiemYTeGanNhat(Long idHoSo, boolean caHoSo, Long idTaiKhoan, Limit limit);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             update lich_hen set giam_ho_cccd = :cccd

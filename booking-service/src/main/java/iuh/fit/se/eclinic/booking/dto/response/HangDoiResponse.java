@@ -15,6 +15,7 @@ public record HangDoiResponse(
         LocalDateTime tinhLuc,
         List<CaHangDoi> cacCa) {
 
+    /** @param cacIdDangKham id các lượt đang khám (có thể nhiều, theo số thứ tự) */
     public record CaHangDoi(
             Long idLichLamViec,
             BuoiKham buoi,
@@ -22,7 +23,7 @@ public record HangDoiResponse(
             LocalTime gioKetThuc,
             PhongKhamTomTatResponse phongKham,
             SoLuong soLuong,
-            Long idDangKham,
+            List<Long> cacIdDangKham,
             Long idTiepTheo,
             List<LuotHangDoi> cacLuot) {
     }

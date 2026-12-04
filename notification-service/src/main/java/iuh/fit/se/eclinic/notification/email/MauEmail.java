@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Component;
@@ -30,7 +31,11 @@ public class MauEmail {
     private static final Set<String> CAC_MAU = Set.of("email.datLich", "email.doiLich", "email.nhacLich",
             "email.nhacLichChoXacNhan", "email.bacSiHuy", "email.doiBacSi", "email.canDoiLich",
             "email.quanTriHuy");
+    /** 7 tham số gốc; mẫu cấp lại liên kết thêm link sổ khám ở vị trí 7. */
     private static final int SO_THAM_SO = 7;
+    /** 2 tham số thêm ở cuối: SĐT đặt lịch, link trang tra cứu. Email xếp hàng trước đó không có, vẫn soạn được. */
+    private static final int SO_THAM_SO_SO_DIEN_THOAI = 2;
+    private static final Pattern SO_DIEN_THOAI_10_SO = Pattern.compile("0\\d{9}");
     private static final String MAU_CAP_LAI = "email.capLaiLienKet";
     private static final Set<String> CAC_MAU_TAI_KHAM = Set.of("email.taiKham", "email.taiKhamDoiNgay",
             "email.nhacTaiKham");
@@ -59,13 +64,17 @@ public class MauEmail {
             throw new IllegalArgumentException("Không có mẫu email này");
         }
         String[] thamSo = soanThongBao.thamSo(thamSoJson, ngonNgu);
-        int soThamSo = capLai ? SO_THAM_SO + 1 : SO_THAM_SO;
-        if (thamSo.length != soThamSo) {
-            throw new IllegalArgumentException("Mẫu email cần " + soThamSo + " tham số");
+        int soThamSoGoc = capLai ? SO_THAM_SO + 1 : SO_THAM_SO;
+        boolean coSoDienThoai = thamSo.length == soThamSoGoc + SO_THAM_SO_SO_DIEN_THOAI;
+        if (!coSoDienThoai && thamSo.length != soThamSoGoc) {
+            throw new IllegalArgumentException("Mẫu email cần " + soThamSoGoc + " hoặc "
+                    + (soThamSoGoc + SO_THAM_SO_SO_DIEN_THOAI) + " tham số");
         }
         Locale locale = ngonNgu.locale();
         String maTraCuu = thamSo[5];
         String lienKet = thamSo[6];
+        String soDienThoai = coSoDienThoai ? thamSo[soThamSoGoc].trim() : "";
+        String lienKetTraCuu = coSoDienThoai ? thamSo[soThamSoGoc + 1] : "";
         KhungEmail khung = new KhungEmail((khoa, giaTri) -> messageSource.getMessage(khoa, giaTri, khoa, locale), null)
                 .doan(khoaMau + ".moDau")
                 .dong("email.lichHen.benhNhan", thamSo[0])
@@ -76,8 +85,14 @@ public class MauEmail {
         } else {
             khung.dong("email.lichHen.phong.coTang", thamSo[3], thamSo[4]);
         }
-        khung.dong("email.lichHen.maTraCuu", maTraCuu)
-                .nut("email.lichHen.nut", lienKet);
+        khung.dong("email.lichHen.maTraCuu", maTraCuu);
+        if (!soDienThoai.isEmpty()) {
+            khung.dong("email.lichHen.soDienThoai", dinhDangSoDienThoai(soDienThoai));
+            if (!lienKetTraCuu.isBlank()) {
+                khung.doan("email.lichHen.goiYTraCuu", lienKetTraCuu);
+            }
+        }
+        khung.nut("email.lichHen.nut", lienKet);
         String lienKetSoKham = capLai ? thamSo[SO_THAM_SO] : "";
         if (!lienKetSoKham.isBlank()) {
             khung.doan(MAU_CAP_LAI + ".soKham")
@@ -136,6 +151,14 @@ public class MauEmail {
                 .xong();
         return new Thu(messageSource.getMessage(MAU_LICH_LAM_VIEC, new Object[] {tuNgay, denNgay}, MAU_LICH_LAM_VIEC,
                 locale), html, lienKet);
+    }
+
+    /** SĐT 10 số bắt đầu bằng 0 viết thành "0912 345 678"; dạng khác giữ nguyên như đã lưu. */
+    static String dinhDangSoDienThoai(String soDienThoai) {
+        if (!SO_DIEN_THOAI_10_SO.matcher(soDienThoai).matches()) {
+            return soDienThoai;
+        }
+        return soDienThoai.substring(0, 4) + " " + soDienThoai.substring(4, 7) + " " + soDienThoai.substring(7);
     }
 
     /** Tên thứ của ngày dd/MM/yyyy theo ngôn ngữ ("Thứ Hai" / "Monday"), viết hoa chữ đầu. */
