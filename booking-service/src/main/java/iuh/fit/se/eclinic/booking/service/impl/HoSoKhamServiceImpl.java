@@ -20,6 +20,7 @@ import iuh.fit.se.eclinic.booking.dto.request.BenhNhanRequest;
 import iuh.fit.se.eclinic.booking.dto.request.NguoiGiamHoRequest;
 import iuh.fit.se.eclinic.booking.dto.request.SuaHoSoBenhNhanRequest;
 import iuh.fit.se.eclinic.booking.dto.response.HoSoKhamResponse;
+import iuh.fit.se.eclinic.booking.dto.response.HoSoNguoiBenhResponse;
 import iuh.fit.se.eclinic.booking.dto.response.LanKhamQuanTriResponse;
 import iuh.fit.se.eclinic.booking.event.DaDatLichChoNguoiThanEvent;
 import iuh.fit.se.eclinic.booking.mapper.CaKhamMapper;
@@ -30,6 +31,7 @@ import iuh.fit.se.eclinic.booking.repository.HoSoBenhAnChiDocRepository;
 import iuh.fit.se.eclinic.booking.repository.HoSoBenhNhanRepository;
 import iuh.fit.se.eclinic.booking.repository.LichHenRepository;
 import iuh.fit.se.eclinic.booking.service.HoSoKhamService;
+import iuh.fit.se.eclinic.booking.service.HoSoNguoiBenhService;
 import iuh.fit.se.eclinic.booking.service.KetQuaSuaBenhNhan;
 import iuh.fit.se.eclinic.booking.service.KetQuaSuaHoSo;
 import iuh.fit.se.eclinic.booking.service.LichHenService;
@@ -61,6 +63,7 @@ public class HoSoKhamServiceImpl implements HoSoKhamService {
     private final LichHenRepository lichHenRepository;
     private final HoSoBenhAnChiDocRepository hoSoBenhAnChiDocRepository;
     private final QuanLyHoSoBenhNhanService quanLyHoSoBenhNhanService;
+    private final HoSoNguoiBenhService hoSoNguoiBenhService;
     private final GopHoSoBenhNhanRepository gopHoSoBenhNhanRepository;
     private final HoSoBenhNhanRepository hoSoBenhNhanRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -77,6 +80,12 @@ public class HoSoKhamServiceImpl implements HoSoKhamService {
     public HoSoKhamResponse theoMa(Long idTaiKhoanBacSi, String ma) {
         Long idBacSi = taiKhoanService.layBacSiDangHoatDong(idTaiKhoanBacSi).getId();
         return toResponse(layCuaBacSi(idTaiKhoanBacSi, lichHenService.timTheoMa(ma, idBacSi)));
+    }
+
+    @Override
+    public HoSoNguoiBenhResponse hoSoNguoiBenh(Long idTaiKhoanBacSi, Long idLichHen) {
+        LichHen lichHen = layCuaBacSi(idTaiKhoanBacSi, lichHenRepository.timTheoIdKemChiTiet(idLichHen));
+        return hoSoNguoiBenhService.dayDu(lichHen.getHoSoBenhNhan(), lichHen.getMaLuotKham());
     }
 
     @Override

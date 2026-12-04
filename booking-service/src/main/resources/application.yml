@@ -81,6 +81,8 @@ app:
     duong-dan: /phieu-kham/
     # Cạnh ảnh QR (pixel) khi request không gửi kichThuoc
     kich-thuoc-qr: 300
+    # Trang mở phiếu khám bằng mã tra cứu + 4 số cuối SĐT = frontend-url + duong-dan-tra-cuu (ghi trong email lịch hẹn)
+    duong-dan-tra-cuu: /my-appointments
   dat-lich:
     # Lượt khám chỉ đặt được khi còn cách giờ bắt đầu ít nhất khoảng này
     dat-truoc-toi-thieu: ${BOOKING_MIN_LEAD:30m}
@@ -101,6 +103,12 @@ app:
     so-lan-toi-da-moi-ma: ${RELINK_CODE_LIMIT:3}
     so-lan-toi-da-moi-ip: ${RELINK_IP_LIMIT:10}
     cua-so: ${RELINK_WINDOW:1h}
+  tra-cuu-phieu-kham:
+    # Số lần nhập sai mã tra cứu / 4 số cuối tối đa cho 1 mã và 1 IP trong 1 cửa sổ; đúng thì xoá đếm của mã; Redis lỗi
+    # thì bỏ qua
+    so-lan-sai-toi-da-moi-ma: ${TICKET_LOOKUP_CODE_LIMIT:5}
+    so-lan-sai-toi-da-moi-ip: ${TICKET_LOOKUP_IP_LIMIT:20}
+    cua-so: ${TICKET_LOOKUP_WINDOW:15m}
   danh-gia:
     # Bệnh nhân sửa được đánh giá đã gửi trong số ngày này kể từ lúc gửi
     so-ngay-duoc-sua: ${RATING_EDIT_DAYS:7}

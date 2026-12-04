@@ -20,8 +20,11 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import iuh.fit.se.eclinic.booking.dto.request.DoiLichRequest;
 import iuh.fit.se.eclinic.booking.dto.request.HuyLichRequest;
+import iuh.fit.se.eclinic.booking.dto.request.TraCuuPhieuKhamRequest;
 import iuh.fit.se.eclinic.booking.dto.response.DatLichResponse;
 import iuh.fit.se.eclinic.booking.dto.response.PhieuKhamResponse;
+import iuh.fit.se.eclinic.booking.dto.response.TraCuuPhieuKhamResponse;
+import iuh.fit.se.eclinic.booking.service.CapLaiLienKetService;
 import iuh.fit.se.eclinic.booking.service.GioiHanDatLichService;
 import iuh.fit.se.eclinic.booking.service.HuyDoiLichService;
 import iuh.fit.se.eclinic.booking.service.PhieuKhamService;
@@ -48,11 +51,22 @@ public class PhieuKhamController {
     private final PhieuKhamService phieuKhamService;
     private final HuyDoiLichService huyDoiLichService;
     private final GioiHanDatLichService gioiHanDatLichService;
+    private final CapLaiLienKetService capLaiLienKetService;
 
     @Operation(summary = "Phiếu khám: số thứ tự, giờ khám dự kiến, bác sĩ, phòng, trạng thái; CCCD và SĐT đã che")
     @GetMapping("/{maPhieuKham}")
     public PhanHoiApi<PhieuKhamResponse> xem(@PathVariable String maPhieuKham) {
         return PhanHoiApi.ok(phieuKhamService.xem(maPhieuKham));
+    }
+
+    @Operation(summary = "Mở phiếu khám bằng maTraCuu + bonSoCuoi (4 số cuối SĐT liên hệ lúc đặt; có người giám hộ: SĐT"
+            + " người giám hộ): trả maPhieuKham của lịch hẹn mới nhất (lịch đã đổi: phiếu của lịch mới). Mã không có và"
+            + " 4 số cuối sai cùng 404 KHONG_TIM_THAY với 1 câu. Chỉ lần sai bị đếm: sai 5 lần mỗi mã hoặc 20 lần mỗi IP"
+            + " trong 15 phút -> 429 GUI_LAI_QUA_NHANH kèm số phút còn lại, kể cả khi lần này nhập đúng")
+    @PostMapping("/tra-cuu")
+    public PhanHoiApi<TraCuuPhieuKhamResponse> traCuu(@Valid @RequestBody TraCuuPhieuKhamRequest request,
+            HttpServletRequest httpRequest) {
+        return PhanHoiApi.ok(capLaiLienKetService.khachTraCuu(request, DiaChiIp.cua(httpRequest)));
     }
 
     @Operation(summary = "Hủy lịch hẹn bằng link phiếu khám: phải gửi đúng SĐT liên hệ đã nhập lúc đặt lịch; lý do không"

@@ -28,6 +28,12 @@ public interface HoSoNguoiBenhService {
      */
     HoSoNguoiBenhResponse xem(String ma, String bonSoCuoi);
 
+    /**
+     * Hồ sơ đầy đủ của 1 hồ sơ, <b>không</b> kiểm tra 4 số cuối SĐT: nơi gọi phải tự xác nhận người xem đã được phép
+     * (ví dụ bác sĩ của 1 lịch hẹn của hồ sơ này). {@code maLuotKhamChon} là lượt khám chọn sẵn, hoặc null.
+     */
+    HoSoNguoiBenhResponse dayDu(HoSoBenhNhan hoSo, String maLuotKhamChon);
+
     /** Ảnh PNG mã QR chứa link hồ sơ (luôn theo token hiện tại của hồ sơ). */
     byte[] taoQr(String ma, Integer kichThuoc);
 

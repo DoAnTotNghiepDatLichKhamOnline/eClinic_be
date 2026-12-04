@@ -4,6 +4,7 @@ import java.time.LocalDate;
 
 import iuh.fit.se.eclinic.booking.dto.request.SuaHoSoBenhNhanRequest;
 import iuh.fit.se.eclinic.booking.dto.response.HoSoKhamResponse;
+import iuh.fit.se.eclinic.booking.dto.response.HoSoNguoiBenhResponse;
 import iuh.fit.se.eclinic.booking.dto.response.LanKhamQuanTriResponse;
 import iuh.fit.se.eclinic.common.dto.TrangDuLieu;
 
@@ -15,6 +16,13 @@ public interface HoSoKhamService {
 
     /** Mở bằng mã gõ tay hoặc quét QR; {@code ma} như {@link LichHenService#timTheoMa}. */
     HoSoKhamResponse theoMa(Long idTaiKhoanBacSi, String ma);
+
+    /**
+     * Hồ sơ người bệnh dùng chung (như trang công khai /ho-so) của bệnh nhân của 1 lịch hẹn của tôi, mọi trạng thái,
+     * không cần 4 số cuối SĐT. Lượt khám chọn sẵn là lượt của lịch hẹn này (null khi chưa khám xong). Lịch hẹn không
+     * có và lịch hẹn của bác sĩ khác trả cùng 1 lỗi không tìm thấy.
+     */
+    HoSoNguoiBenhResponse hoSoNguoiBenh(Long idTaiKhoanBacSi, Long idLichHen);
 
     /**
      * Sửa hồ sơ bệnh nhân của lịch hẹn sau khi đối chiếu giấy tờ (kèm CCCD người giám hộ của trẻ dưới 14 tuổi), rồi trả

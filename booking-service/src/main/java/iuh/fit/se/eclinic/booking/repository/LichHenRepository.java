@@ -491,6 +491,17 @@ public interface LichHenRepository extends JpaRepository<LichHen, Long> {
      * {@code NguoiGiamHo} là {@code updatable = false} nên ghi bằng câu UPDATE riêng; lịch hẹn không có người giám hộ thì
      * không đổi dòng nào (CHECK ck_lich_hen_giam_ho). Xoá persistence context: bên gọi đọc lại lịch hẹn.
      */
+    /**
+     * Lịch hẹn đặt gần nhất (id lớn nhất) của hồ sơ có khai BHYT không, để điền sẵn form đặt lịch. {@code caHoSo}:
+     * xét mọi lịch của hồ sơ (hồ sơ đã liên kết với tài khoản); không thì chỉ lịch tài khoản này đặt. Rỗng: chưa có lịch.
+     */
+    @Query("""
+            select l.coBaoHiemYTe from LichHen l
+            where l.hoSoBenhNhan.id = :idHoSo and (:caHoSo = true or l.taiKhoanDat.id = :idTaiKhoan)
+            order by l.id desc
+            """)
+    List<Boolean> timKhaiBaoHiemYTeGanNhat(Long idHoSo, boolean caHoSo, Long idTaiKhoan, Limit limit);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             update lich_hen set giam_ho_cccd = :cccd

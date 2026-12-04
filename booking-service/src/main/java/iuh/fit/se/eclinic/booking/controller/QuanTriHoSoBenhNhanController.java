@@ -123,9 +123,10 @@ public class QuanTriHoSoBenhNhanController {
         return PhanHoiApi.ok(quanLyHoSoBenhNhanService.xem(id));
     }
 
-    @Operation(summary = "Sửa hồ sơ bệnh nhân sau khi đối chiếu giấy tờ; số CCCD chỉ điền được khi hồ sơ chưa có (400 nếu"
-            + " đổi số đã có). Số CCCD đã thuộc hồ sơ khác: gộp hồ sơ này vào hồ sơ đó và trả về hồ sơ đó (id khác id"
-            + " đã gửi), hoặc thêm yêu cầu gộp chờ duyệt khi cả 2 hồ sơ có tài khoản")
+    @Operation(summary = "Sửa hồ sơ bệnh nhân sau khi đối chiếu giấy tờ. Hồ sơ chưa có CCCD: số CCCD đã thuộc hồ sơ"
+            + " khác thì gộp hồ sơ này vào hồ sơ đó và trả về hồ sơ đó (id khác id đã gửi), hoặc thêm yêu cầu gộp chờ"
+            + " duyệt khi cả 2 hồ sơ có tài khoản. Hồ sơ đã có CCCD: sửa được sang số chưa thuộc hồ sơ nào, không bao giờ"
+            + " tự gộp (409 CCCD_DA_CO_HO_SO nếu số mới đã thuộc hồ sơ khác)")
     @PutMapping("/{id}")
     public PhanHoiApi<HoSoBenhNhanQuanTriResponse> sua(@PathVariable Long id,
             @Valid @RequestBody SuaHoSoBenhNhanRequest request) {
