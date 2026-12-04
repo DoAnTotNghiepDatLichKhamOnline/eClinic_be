@@ -1,10 +1,12 @@
 package iuh.fit.se.eclinic.booking.service.impl;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.Period;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -78,8 +80,19 @@ public class DatLichServiceImpl implements DatLichService {
     private record CaVaLuot(LichLamViec ca, LocalDateTime gioKetThucKhung, List<KhungGioKham> cacLuot) {
     }
 
-    /** Lịch hẹn còn hiệu lực: tính vào trùng giờ và vào giới hạn số lịch đang giữ. */
+    /** Lịch hẹn còn hiệu lực: tính vào trùng giờ và vào giới hạn số lịch mỗi tuần. */
     private static final List<TrangThaiLichHen> TRANG_THAI_CON_HIEU_LUC = List.of(TrangThaiLichHen.DA_XAC_NHAN);
+
+    /** Phần còn lại của tuần (thứ Hai–Chủ nhật) chứa giờ khám: [tu, den), tu không trước bây giờ. */
+    record KhoangTuan(LocalDateTime tu, LocalDateTime den) {
+
+        static KhoangTuan cua(LocalDateTime gioBatDauKhung, LocalDateTime bayGio) {
+            LocalDateTime dauTuan = gioBatDauKhung.toLocalDate()
+                    .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                    .atStartOfDay();
+            return new KhoangTuan(dauTuan.isAfter(bayGio) ? dauTuan : bayGio, dauTuan.plusWeeks(1));
+        }
+    }
 
     private final LichLamViecRepository lichLamViecRepository;
     private final KhungGioKhamRepository khungGioKhamRepository;
@@ -146,7 +159,7 @@ public class DatLichServiceImpl implements DatLichService {
         for (String soDienThoai : cacSoDienThoai) {
             soDienThoaiHoSoRepository.khoaSoDienThoai(soDienThoai, bayGio);
         }
-        kiemTraGioiHanTheoSoDienThoai(soDienThoaiLienHe, bayGio);
+        kiemTraGioiHanTheoSoDienThoai(soDienThoaiLienHe, gioBatDauKhung, bayGio);
         HoSoBenhNhan hoSo = timHoacTaoHoSo(benhNhan, cacSoDienThoai, idHoSoCuaTaiKhoan, chuHoSoMoi, gioBatDauKhung,
                 gioKetThucKhung, bayGio);
         // Hồ sơ tìm được đã khớp SĐT, họ tên và ngày sinh: các SĐT vừa dùng vào danh sách SĐT của hồ sơ
@@ -236,7 +249,7 @@ public class DatLichServiceImpl implements DatLichService {
 
         HoSoBenhNhan hoSo = cu.getHoSoBenhNhan();
         if (cu.getSoDienThoaiLienHe() != null) {
-            kiemTraGioiHanTheoSoDienThoai(cu.getSoDienThoaiLienHe(), bayGio);
+            kiemTraGioiHanTheoSoDienThoai(cu.getSoDienThoaiLienHe(), gioBatDauKhung, bayGio);
         }
         kiemTraTrungGioVaGioiHanCuaHoSo(hoSo, gioBatDauKhung, gioKetThucKhung, bayGio);
 
@@ -405,7 +418,10 @@ public class DatLichServiceImpl implements DatLichService {
         throw new LoiNghiepVu(coLuotDaDat ? MaLoi.KHUNG_GIO_KHONG_CON_TRONG : MaLoi.KHUNG_GIO_KHONG_KHA_DUNG);
     }
 
-    /** 1 bệnh nhân không giữ 2 lịch cùng khung giờ, và không quá số lịch sắp tới cho phép. */
+    /**
+     * 1 bệnh nhân không giữ 2 lịch cùng khung giờ, và không quá số lịch cho phép trong tuần (thứ Hai–Chủ nhật) của giờ
+     * khám.
+     */
     private void kiemTraTrungGioVaGioiHanCuaHoSo(HoSoBenhNhan hoSo, LocalDateTime gioBatDauKhung,
             LocalDateTime gioKetThucKhung, LocalDateTime bayGio) {
         if (lichHenRepository.coLichTrongKhoang(hoSo.getId(), TRANG_THAI_CON_HIEU_LUC, gioBatDauKhung,
@@ -413,15 +429,21 @@ public class DatLichServiceImpl implements DatLichService {
             throw new LoiNghiepVu(MaLoi.LICH_HEN_TRUNG_GIO);
         }
         int toiDa = cauHinhService.hienTai().soLichHieuLucToiDaMoiHoSo();
-        if (lichHenRepository.demLichCuaHoSoTu(hoSo.getId(), TRANG_THAI_CON_HIEU_LUC, bayGio) >= toiDa) {
+        KhoangTuan tuan = KhoangTuan.cua(gioBatDauKhung, bayGio);
+        if (lichHenRepository.demLichCuaHoSoTrongKhoang(hoSo.getId(), TRANG_THAI_CON_HIEU_LUC, tuan.tu(),
+                tuan.den()) >= toiDa) {
             throw new LoiNghiepVu(MaLoi.VUOT_GIOI_HAN_DAT_LICH,
                     "loi.VUOT_GIOI_HAN_DAT_LICH.theoBenhNhan", String.valueOf(toiDa));
         }
     }
 
-    private void kiemTraGioiHanTheoSoDienThoai(String soDienThoai, LocalDateTime bayGio) {
+    /** 1 SĐT liên hệ không quá số lịch cho phép trong tuần (thứ Hai–Chủ nhật) của giờ khám. */
+    private void kiemTraGioiHanTheoSoDienThoai(String soDienThoai, LocalDateTime gioBatDauKhung,
+            LocalDateTime bayGio) {
         int toiDa = cauHinhService.hienTai().soLichHieuLucToiDaMoiSoDienThoai();
-        if (lichHenRepository.demLichTheoSoDienThoaiTu(soDienThoai, TRANG_THAI_CON_HIEU_LUC, bayGio) >= toiDa) {
+        KhoangTuan tuan = KhoangTuan.cua(gioBatDauKhung, bayGio);
+        if (lichHenRepository.demLichTheoSoDienThoaiTrongKhoang(soDienThoai, TRANG_THAI_CON_HIEU_LUC, tuan.tu(),
+                tuan.den()) >= toiDa) {
             throw new LoiNghiepVu(MaLoi.VUOT_GIOI_HAN_DAT_LICH,
                     "loi.VUOT_GIOI_HAN_DAT_LICH.theoSoDienThoai", String.valueOf(toiDa));
         }

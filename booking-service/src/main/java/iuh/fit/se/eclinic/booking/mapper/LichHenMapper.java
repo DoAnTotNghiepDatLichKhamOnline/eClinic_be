@@ -27,6 +27,7 @@ import iuh.fit.se.eclinic.common.entity.booking.NguoiGiamHo;
 import iuh.fit.se.eclinic.common.entity.identity.TaiKhoan;
 import iuh.fit.se.eclinic.common.entity.scheduling.LichLamViec;
 import iuh.fit.se.eclinic.common.enums.NgonNgu;
+import iuh.fit.se.eclinic.common.enums.TrangThaiHangDoi;
 import iuh.fit.se.eclinic.common.enums.TrangThaiLichHen;
 import iuh.fit.se.eclinic.common.util.ChiaCaLamViec;
 import lombok.RequiredArgsConstructor;
@@ -179,8 +180,9 @@ public class LichHenMapper {
         HoSoBenhNhan hoSo = lichHen.getHoSoBenhNhan();
         NguoiGiamHo nguoiGiamHo = lichHen.getNguoiGiamHo();
         Integer tuoi = hoSo.getNgaySinh() == null ? null : Period.between(hoSo.getNgaySinh(), ngay).getYears();
+        TrangThaiHangDoi hangDoi = lichHen.trongHangDoi() ? lichHen.hangDoiHienThi() : null;
         return new LichHenTrongCaResponse(lichHen.getId(), lichHen.getMaTraCuu(), ca.getId(), lichHen.getTrangThai(),
-                lichHen.getSoThuTu(),
+                hangDoi, hangDoi == TrangThaiHangDoi.CHO_KHAM ? lichHen.getXepLaiLuc() : null, lichHen.getSoThuTu(),
                 gioKhamDuKien, ngay.atTime(gioBatDauKhung), ngay.atTime(gioKetThucKhung),
                 kemBacSi ? caKhamMapper.toBacSiTomTat(lichHen.getBacSi()) : null,
                 caKhamMapper.toPhongKhamTomTat(lichHen.getPhongKham()), lichHen.getLyDoKham(), lichHen.getNgayTao(),

@@ -6,14 +6,24 @@ import java.time.LocalDateTime;
 import iuh.fit.se.eclinic.common.enums.GioiTinh;
 import iuh.fit.se.eclinic.common.enums.KenhDatLich;
 import iuh.fit.se.eclinic.common.enums.QuanHeGiamHo;
+import iuh.fit.se.eclinic.common.enums.TrangThaiHangDoi;
 import iuh.fit.se.eclinic.common.enums.TrangThaiLichHen;
 
-/** 1 lịch hẹn trong danh sách của bác sĩ (lịch hẹn trong ngày) hoặc của quản trị viên (lịch hẹn của 1 ca). */
+/**
+ * 1 lịch hẹn trong danh sách của bác sĩ (lịch hẹn trong ngày) hoặc của quản trị viên (lịch hẹn của 1 ca).
+ *
+ * @param trangThaiHangDoi trạng thái trong hàng đợi khám (như {@code LichHen.hangDoiHienThi()}), null nếu lịch hẹn
+ *                         không thuộc hàng đợi
+ * @param xepLaiLuc        lúc bác sĩ đưa bệnh nhân vắng mặt lại hàng đợi (xếp sau mọi người đang chờ); chỉ có khi
+ *                         bệnh nhân được đưa lại và vẫn đang chờ khám
+ */
 public record LichHenTrongCaResponse(
         Long id,
         String maTraCuu,
         Long idLichLamViec,
         TrangThaiLichHen trangThai,
+        TrangThaiHangDoi trangThaiHangDoi,
+        LocalDateTime xepLaiLuc,
         Integer soThuTu,
         LocalDateTime gioKhamDuKien,
         LocalDateTime gioBatDauKhung,

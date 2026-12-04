@@ -88,7 +88,7 @@ app:
     dat-truoc-toi-thieu: ${BOOKING_MIN_LEAD:30m}
     # Chỉ đặt được lịch trong số ngày tới này (tính cả hôm nay)
     so-ngay-dat-truoc-toi-da: ${BOOKING_MAX_DAYS:30}
-    # Số lịch sắp tới còn hiệu lực tối đa của 1 hồ sơ và của 1 SĐT liên hệ
+    # Số lịch còn hiệu lực tối đa trong 1 tuần (thứ Hai–Chủ nhật của giờ khám) của 1 hồ sơ và của 1 SĐT liên hệ
     so-lich-hieu-luc-toi-da-moi-ho-so: ${BOOKING_MAX_ACTIVE_PER_PATIENT:3}
     so-lich-hieu-luc-toi-da-moi-so-dien-thoai: ${BOOKING_MAX_ACTIVE_PER_PHONE:5}
     # Số lần đặt tối đa từ 1 IP trong 1 cửa sổ (Redis lỗi thì bỏ qua giới hạn)
