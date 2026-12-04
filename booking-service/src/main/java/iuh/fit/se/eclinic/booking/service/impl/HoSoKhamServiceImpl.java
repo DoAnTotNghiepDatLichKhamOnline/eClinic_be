@@ -11,6 +11,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +20,7 @@ import iuh.fit.se.eclinic.booking.dto.request.BenhNhanRequest;
 import iuh.fit.se.eclinic.booking.dto.request.NguoiGiamHoRequest;
 import iuh.fit.se.eclinic.booking.dto.request.SuaHoSoBenhNhanRequest;
 import iuh.fit.se.eclinic.booking.dto.response.HoSoKhamResponse;
+import iuh.fit.se.eclinic.booking.dto.response.LanKhamQuanTriResponse;
 import iuh.fit.se.eclinic.booking.event.DaDatLichChoNguoiThanEvent;
 import iuh.fit.se.eclinic.booking.mapper.CaKhamMapper;
 import iuh.fit.se.eclinic.booking.mapper.KetQuaKhamMapper;
@@ -32,6 +35,7 @@ import iuh.fit.se.eclinic.booking.service.KetQuaSuaHoSo;
 import iuh.fit.se.eclinic.booking.service.LichHenService;
 import iuh.fit.se.eclinic.booking.service.QuanLyHoSoBenhNhanService;
 import iuh.fit.se.eclinic.booking.service.TaiKhoanService;
+import iuh.fit.se.eclinic.common.dto.TrangDuLieu;
 import iuh.fit.se.eclinic.common.entity.booking.HoSoBenhNhan;
 import iuh.fit.se.eclinic.common.entity.booking.LichHen;
 import iuh.fit.se.eclinic.common.entity.booking.NguoiGiamHo;
@@ -39,7 +43,9 @@ import iuh.fit.se.eclinic.common.entity.medical.HoSoBenhAn;
 import iuh.fit.se.eclinic.common.enums.LoaiNguoiThucHien;
 import iuh.fit.se.eclinic.common.enums.NgonNgu;
 import iuh.fit.se.eclinic.common.enums.TrangThaiGopHoSo;
+import iuh.fit.se.eclinic.common.enums.TrangThaiLichHen;
 import iuh.fit.se.eclinic.common.enums.TrangThaiLienKet;
+import iuh.fit.se.eclinic.common.exception.LoiKhongTimThay;
 import iuh.fit.se.eclinic.common.exception.LoiNghiepVu;
 import iuh.fit.se.eclinic.common.exception.MaLoi;
 import iuh.fit.se.eclinic.common.util.DinhDanhKhiKham;
@@ -145,17 +151,61 @@ public class HoSoKhamServiceImpl implements HoSoKhamService {
         Map<Long, HoSoBenhAn> benhAnTheoLichHen = hoSoBenhAnChiDocRepository.timTheoLichHenKemDonThuoc(cacLichHen)
                 .stream()
                 .collect(Collectors.toMap(benhAn -> benhAn.getLichHen().getId(), Function.identity()));
-        LocalDate ngaySinh = hoSo.getNgaySinh();
-        Integer tuoi = ngaySinh == null ? null : Period.between(ngaySinh, gioKham.toLocalDate()).getYears();
         boolean choGopHoSo = gopHoSoBenhNhanRepository.coYeuCauCuaNhanVien(hoSo.getId(), TrangThaiGopHoSo.CHO_DUYET);
         return new HoSoKhamResponse(lichHenMapper.toTrongCaResponse(lichHen, false),
-                new HoSoKhamResponse.HoSoBenhNhan(hoSo.getId(), hoSo.getCccd(), hoSo.getHoTen(), ngaySinh, tuoi,
-                        hoSo.getGioiTinh(), hoSo.getSoDienThoai(), hoSo.getDiaChi(), hoSo.getSoBaoHiemYTe(),
-                        hoSo.getTienSuBenhLy(), hoSo.getTaiKhoan() != null, hoSo.getMaNguoiBenh()),
+                hoSoBenhNhan(hoSo, gioKham),
                 ketQuaKhamMapper.toResponseChoBacSi(benhAnTheoLichHen.get(lichHen.getId())),
                 truoc.stream().map(lan -> toLanKham(lan, benhAnTheoLichHen.get(lan.getId()))).toList(),
                 lichHen.isCoBaoHiemYTe(), lichHen.getNguoiGiamHo() == null ? null : lichHen.getNguoiGiamHo().getCccd(),
                 choGopHoSo, DinhDanhKhiKham.conThieu(lichHen, choGopHoSo));
+    }
+
+    /** Hồ sơ bệnh nhân trong hồ sơ khám, tuổi tính tại {@code gioKham}. */
+    private HoSoKhamResponse.HoSoBenhNhan hoSoBenhNhan(HoSoBenhNhan hoSo, LocalDateTime gioKham) {
+        LocalDate ngaySinh = hoSo.getNgaySinh();
+        Integer tuoi = ngaySinh == null ? null : Period.between(ngaySinh, gioKham.toLocalDate()).getYears();
+        return new HoSoKhamResponse.HoSoBenhNhan(hoSo.getId(), hoSo.getCccd(), hoSo.getHoTen(), ngaySinh, tuoi,
+                hoSo.getGioiTinh(), hoSo.getSoDienThoai(), hoSo.getDiaChi(), hoSo.getSoBaoHiemYTe(),
+                hoSo.getTienSuBenhLy(), hoSo.getTaiKhoan() != null, hoSo.getMaNguoiBenh());
+    }
+
+    @Override
+    public TrangDuLieu<HoSoKhamResponse.LanKham> lanKhamChoQuanTri(Long idHoSo, Long idBacSi, Long idChuyenKhoa,
+            LocalDate tuNgay, LocalDate denNgay, int trang, int kichThuoc) {
+        if (!hoSoBenhNhanRepository.existsById(idHoSo)) {
+            throw new LoiKhongTimThay("HoSoBenhNhan", idHoSo);
+        }
+        if (tuNgay != null && denNgay != null && denNgay.isBefore(tuNgay)) {
+            throw new LoiNghiepVu(MaLoi.DU_LIEU_KHONG_HOP_LE, "loi.DU_LIEU_KHONG_HOP_LE.khoangNgay");
+        }
+        LocalDateTime tu = tuNgay == null ? LocalDateTime.of(2000, 1, 1, 0, 0) : tuNgay.atStartOfDay();
+        LocalDateTime den = denNgay == null ? LocalDateTime.of(9999, 1, 1, 0, 0) : denNgay.plusDays(1).atStartOfDay();
+        Page<LichHen> daKham = lichHenRepository.timLanKhamChoQuanTri(idHoSo, TrangThaiLichHen.DA_HOAN_THANH, idBacSi,
+                idChuyenKhoa, tu, den, PageRequest.of(trang, kichThuoc));
+        // Bệnh án của cả trang trong 1 câu query
+        Map<Long, HoSoBenhAn> benhAnTheoLichHen = daKham.isEmpty() ? Map.of()
+                : hoSoBenhAnChiDocRepository
+                        .timTheoLichHenKemDonThuoc(daKham.getContent().stream().map(LichHen::getId).toList()).stream()
+                        .collect(Collectors.toMap(benhAn -> benhAn.getLichHen().getId(), Function.identity()));
+        return TrangDuLieu.tu(daKham.map(lan -> toLanKham(lan, benhAnTheoLichHen.get(lan.getId()))));
+    }
+
+    @Override
+    public LanKhamQuanTriResponse lanKhamChiTietChoQuanTri(Long idHoSo, Long idLichHen) {
+        LichHen lichHen = lichHenRepository.timTheoIdKemChiTiet(idLichHen)
+                .filter(timThay -> timThay.getHoSoBenhNhan().getId().equals(idHoSo)
+                        && timThay.getTrangThai() == TrangThaiLichHen.DA_HOAN_THANH)
+                .orElseThrow(() -> new LoiNghiepVu(MaLoi.KHONG_TIM_THAY, "loi.KHONG_TIM_THAY.lichHen"));
+        HoSoBenhAn benhAn = hoSoBenhAnChiDocRepository.timTheoLichHenKemDonThuoc(List.of(idLichHen)).stream()
+                .findFirst().orElse(null);
+        // Lượt cũ hơn / mới hơn trên mọi lượt đã khám của hồ sơ (không theo bộ lọc), mới nhất trước
+        List<Long> cacLanKham = lichHenRepository.idLanKhamCuaHoSo(idHoSo, TrangThaiLichHen.DA_HOAN_THANH);
+        int viTri = cacLanKham.indexOf(idLichHen);
+        Long idMoiHon = viTri > 0 ? cacLanKham.get(viTri - 1) : null;
+        Long idCuHon = viTri >= 0 && viTri + 1 < cacLanKham.size() ? cacLanKham.get(viTri + 1) : null;
+        return new LanKhamQuanTriResponse(lichHenMapper.toTrongCaResponse(lichHen, true),
+                hoSoBenhNhan(lichHen.getHoSoBenhNhan(), lichHen.getKhungGio().getGioBatDau()),
+                ketQuaKhamMapper.toResponseChoBacSi(benhAn), idCuHon, idMoiHon);
     }
 
     private HoSoKhamResponse.LanKham toLanKham(LichHen lichHen, HoSoBenhAn benhAn) {

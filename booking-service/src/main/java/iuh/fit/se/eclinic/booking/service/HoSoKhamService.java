@@ -1,9 +1,13 @@
 package iuh.fit.se.eclinic.booking.service;
 
+import java.time.LocalDate;
+
 import iuh.fit.se.eclinic.booking.dto.request.SuaHoSoBenhNhanRequest;
 import iuh.fit.se.eclinic.booking.dto.response.HoSoKhamResponse;
+import iuh.fit.se.eclinic.booking.dto.response.LanKhamQuanTriResponse;
+import iuh.fit.se.eclinic.common.dto.TrangDuLieu;
 
-/** Hồ sơ khám của bệnh nhân cho bác sĩ. */
+/** Hồ sơ khám của bệnh nhân cho bác sĩ và quản trị viên. */
 public interface HoSoKhamService {
 
     /** Mở từ danh sách (bấm vào lịch hẹn / số thứ tự). */
@@ -20,5 +24,18 @@ public interface HoSoKhamService {
 
     /** Đã đối chiếu giấy tờ: bỏ đánh dấu cần đối chiếu của lịch hẹn. Gọi lại nhiều lần không đổi gì. */
     void daDoiChieu(Long idTaiKhoanBacSi, Long idLichHen);
+
+    /**
+     * Quản trị viên: các lượt đã khám xong của 1 hồ sơ bệnh nhân, giờ khám muộn nhất trước, kèm kết quả khám. Lọc bác
+     * sĩ, chuyên khoa, khoảng ngày (đều tuỳ chọn, không giới hạn độ dài khoảng).
+     */
+    TrangDuLieu<HoSoKhamResponse.LanKham> lanKhamChoQuanTri(Long idHoSo, Long idBacSi, Long idChuyenKhoa,
+            LocalDate tuNgay, LocalDate denNgay, int trang, int kichThuoc);
+
+    /**
+     * Quản trị viên: 1 lượt đã khám xong của hồ sơ, kèm id lượt cũ hơn / mới hơn trong mọi lượt đã khám của hồ sơ.
+     * Lượt chưa hoàn thành hoặc không thuộc hồ sơ trả lỗi không tìm thấy.
+     */
+    LanKhamQuanTriResponse lanKhamChiTietChoQuanTri(Long idHoSo, Long idLichHen);
 
 }

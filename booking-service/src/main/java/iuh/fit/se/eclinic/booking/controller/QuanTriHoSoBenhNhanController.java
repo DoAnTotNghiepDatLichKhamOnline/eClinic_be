@@ -1,5 +1,8 @@
 package iuh.fit.se.eclinic.booking.controller;
 
+import java.time.LocalDate;
+
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,9 +20,12 @@ import iuh.fit.se.eclinic.booking.dto.request.TuChoiLienKetRequest;
 import iuh.fit.se.eclinic.booking.dto.response.HoSoBenhNhanDongResponse;
 import iuh.fit.se.eclinic.booking.dto.response.HoSoBenhNhanQuanTriResponse;
 import iuh.fit.se.eclinic.booking.dto.response.HoSoChoXacMinhResponse;
+import iuh.fit.se.eclinic.booking.dto.response.HoSoKhamResponse;
+import iuh.fit.se.eclinic.booking.dto.response.LanKhamQuanTriResponse;
 import iuh.fit.se.eclinic.booking.dto.response.LichHenTrongCaResponse;
 import iuh.fit.se.eclinic.booking.dto.response.YeuCauGopHoSoResponse;
 import iuh.fit.se.eclinic.booking.service.GopHoSoBenhNhanService;
+import iuh.fit.se.eclinic.booking.service.HoSoKhamService;
 import iuh.fit.se.eclinic.booking.service.KetQuaSuaHoSo;
 import iuh.fit.se.eclinic.booking.service.LienKetHoSoService;
 import iuh.fit.se.eclinic.booking.service.QuanLyHoSoBenhNhanService;
@@ -44,6 +50,7 @@ public class QuanTriHoSoBenhNhanController {
     private final LienKetHoSoService lienKetHoSoService;
     private final QuanLyHoSoBenhNhanService quanLyHoSoBenhNhanService;
     private final GopHoSoBenhNhanService gopHoSoBenhNhanService;
+    private final HoSoKhamService hoSoKhamService;
 
     @Operation(summary = "Danh sách hồ sơ bệnh nhân (phân trang, hồ sơ mới tạo trước, số CCCD chỉ còn 4 số cuối); từ khoá"
             + " so với họ tên, số điện thoại, số bảo hiểm y tế, đủ 12 số CCCD, hoặc mã người bệnh BN... (kể cả mã cũ của hồ"
@@ -64,6 +71,27 @@ public class QuanTriHoSoBenhNhanController {
             @RequestParam(defaultValue = "0") @Min(0) int trang,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int kichThuoc) {
         return PhanHoiApi.ok(quanLyHoSoBenhNhanService.lichHen(id, trang, kichThuoc));
+    }
+
+    @Operation(summary = "Các lượt đã khám xong của 1 hồ sơ bệnh nhân, mới nhất trước, kèm kết quả khám; lọc bác sĩ,"
+            + " chuyên khoa, khoảng ngày")
+    @GetMapping("/{id}/lan-kham")
+    public PhanHoiApi<TrangDuLieu<HoSoKhamResponse.LanKham>> lanKham(@PathVariable Long id,
+            @RequestParam(required = false) Long idBacSi,
+            @RequestParam(required = false) Long idChuyenKhoa,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tuNgay,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate denNgay,
+            @RequestParam(defaultValue = "0") @Min(0) int trang,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int kichThuoc) {
+        return PhanHoiApi.ok(hoSoKhamService.lanKhamChoQuanTri(id, idBacSi, idChuyenKhoa, tuNgay, denNgay, trang,
+                kichThuoc));
+    }
+
+    @Operation(summary = "Chi tiết 1 lượt đã khám của hồ sơ: lịch hẹn, hồ sơ bệnh nhân, kết quả khám (null nếu bác sĩ"
+            + " chưa nhập), id lượt khám cũ hơn / mới hơn; 404 nếu lượt khám chưa hoàn thành hoặc không thuộc hồ sơ")
+    @GetMapping("/{id}/lan-kham/{idLichHen}")
+    public PhanHoiApi<LanKhamQuanTriResponse> lanKhamChiTiet(@PathVariable Long id, @PathVariable Long idLichHen) {
+        return PhanHoiApi.ok(hoSoKhamService.lanKhamChiTietChoQuanTri(id, idLichHen));
     }
 
     @Operation(summary = "Hồ sơ bệnh nhân đang chờ xác minh liên kết với tài khoản, cũ nhất trước, phân trang")

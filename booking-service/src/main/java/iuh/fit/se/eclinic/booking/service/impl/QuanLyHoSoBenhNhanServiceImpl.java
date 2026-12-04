@@ -73,8 +73,8 @@ public class QuanLyHoSoBenhNhanServiceImpl implements QuanLyHoSoBenhNhanService 
                         .collect(Collectors.toMap(SoLichHenTheoHoSo::getIdHoSo, SoLichHenTheoHoSo::getSoLichHen));
         return TrangDuLieu.tu(ketQua.map(hoSo -> new HoSoBenhNhanDongResponse(hoSo.getId(), hoSo.getMaNguoiBenh(),
                 hoSo.getHoTen(), hoSo.getNgaySinh(), hoSo.getGioiTinh(), hoSo.getSoDienThoai(),
-                CheThongTin.cccdGiuBonSoCuoi(hoSo.getCccd()), hoSo.getTaiKhoan() != null, hoSo.getTrangThaiLienKet(),
-                soLichHen.getOrDefault(hoSo.getId(), 0L), hoSo.getNgayTao())));
+                CheThongTin.cccdGiuBonSoCuoi(hoSo.getCccd()), hoSo.getDiaChi(), hoSo.getTaiKhoan() != null,
+                hoSo.getTrangThaiLienKet(), soLichHen.getOrDefault(hoSo.getId(), 0L), hoSo.getNgayTao())));
     }
 
     @Override
