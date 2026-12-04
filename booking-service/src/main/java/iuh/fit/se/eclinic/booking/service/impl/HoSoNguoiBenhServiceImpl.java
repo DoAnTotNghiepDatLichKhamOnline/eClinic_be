@@ -100,12 +100,17 @@ public class HoSoNguoiBenhServiceImpl implements HoSoNguoiBenhService {
         if (!laChu(hoSo)) {
             kiemTraBonSoCuoi(hoSo, bonSoCuoi);
         }
+        return dayDu(hoSo, ketQua.maLuotKhamChon());
+    }
+
+    @Override
+    public HoSoNguoiBenhResponse dayDu(HoSoBenhNhan hoSo, String maLuotKhamChon) {
         List<LichHen> daKham = lichHenRepository.timDaKhamCuaHoSo(hoSo.getId());
         Map<Long, HoSoBenhAn> benhAnTheoLichHen = daKham.isEmpty() ? Map.of()
                 : hoSoBenhAnChiDocRepository.timTheoLichHenKemDonThuoc(daKham.stream().map(LichHen::getId).toList())
                         .stream()
                         .collect(Collectors.toMap(benhAn -> benhAn.getLichHen().getId(), Function.identity()));
-        return new HoSoNguoiBenhResponse(toTomTat(hoSo, ketQua.maLuotKhamChon()), hoSoNguoiBenhMapper.toBenhNhan(hoSo),
+        return new HoSoNguoiBenhResponse(toTomTat(hoSo, maLuotKhamChon), hoSoNguoiBenhMapper.toBenhNhan(hoSo),
                 daKham.stream()
                         .map(lichHen -> hoSoNguoiBenhMapper.toLuotKham(lichHen, benhAnTheoLichHen.get(lichHen.getId())))
                         .toList());

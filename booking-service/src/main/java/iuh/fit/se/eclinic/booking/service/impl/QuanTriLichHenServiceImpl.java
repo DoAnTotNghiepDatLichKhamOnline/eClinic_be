@@ -3,9 +3,13 @@ package iuh.fit.se.eclinic.booking.service.impl;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -52,7 +56,8 @@ import lombok.extern.slf4j.Slf4j;
 @Transactional(readOnly = true)
 public class QuanTriLichHenServiceImpl implements QuanTriLichHenService {
 
-    private static final String DANG_MA_TRA_CUU = "(?i)ECL-\\d{8}-\\d{4}";
+    /** Như LichHenServiceImpl: mã thật 4 chữ số, mã dữ liệu mẫu tới 7. */
+    private static final String DANG_MA_TRA_CUU = "(?i)ECL-\\d{8}-\\d{4,7}";
     private static final String DANG_CCCD = "\\d{12}";
     /** Không gửi denNgay: lấy tuNgay + 30 (31 ngày). */
     private static final int SO_NGAY_MAC_DINH = 30;
@@ -70,8 +75,41 @@ public class QuanTriLichHenServiceImpl implements QuanTriLichHenService {
 
     @Override
     public TrangDuLieu<LichHenTrongCaResponse> danhSach(LocalDate tuNgay, LocalDate denNgay, Long idChuyenKhoa,
-            Long idBacSi, Long idPhongKham, TrangThaiLichHen trangThai, KenhDatLich kenhDat, Boolean canDoiLich,
-            Boolean canDoiChieu, String tuKhoa, int trang, int kichThuoc) {
+            Long idBacSi, Long idPhongKham, Collection<TrangThaiLichHen> trangThai, KenhDatLich kenhDat,
+            Boolean canDoiLich, Boolean canDoiChieu, String tuKhoa, int trang, int kichThuoc) {
+        BoLoc loc = boLoc(tuNgay, denNgay, tuKhoa);
+        Collection<TrangThaiLichHen> cacTrangThai = trangThai == null || trangThai.isEmpty()
+                ? EnumSet.allOf(TrangThaiLichHen.class)
+                : trangThai;
+        return TrangDuLieu.tu(lichHenRepository.timChoQuanTri(loc.tu(), loc.den(), idChuyenKhoa, idBacSi,
+                idPhongKham, cacTrangThai, kenhDat, canDoiLich, canDoiChieu, loc.ma(), loc.cccd(), loc.mau(),
+                PageRequest.of(trang, kichThuoc)).map(lichHen -> lichHenMapper.toTrongCaResponse(lichHen, true)));
+    }
+
+    @Override
+    public Map<TrangThaiLichHen, Long> demTheoTrangThai(LocalDate tuNgay, LocalDate denNgay, Long idChuyenKhoa,
+            Long idBacSi, Long idPhongKham, KenhDatLich kenhDat, Boolean canDoiLich, Boolean canDoiChieu,
+            String tuKhoa) {
+        BoLoc loc = boLoc(tuNgay, denNgay, tuKhoa);
+        Map<TrangThaiLichHen, Long> ketQua = new EnumMap<>(TrangThaiLichHen.class);
+        for (TrangThaiLichHen trangThai : TrangThaiLichHen.values()) {
+            ketQua.put(trangThai, 0L);
+        }
+        lichHenRepository.demChoQuanTriTheoTrangThai(loc.tu(), loc.den(), idChuyenKhoa, idBacSi, idPhongKham,
+                kenhDat, canDoiLich, canDoiChieu, loc.ma(), loc.cccd(), loc.mau())
+                .forEach(dong -> ketQua.put(dong.getTrangThai(), dong.getSoLichHen()));
+        return ketQua;
+    }
+
+    /**
+     * Khoảng giờ khám [tu, den) và từ khóa đã tách thành mã tra cứu, CCCD hoặc mẫu LIKE (chỉ một trong ba khác null,
+     * hoặc cả ba null khi không có từ khóa).
+     */
+    private record BoLoc(LocalDateTime tu, LocalDateTime den, String ma, String cccd, String mau) {
+    }
+
+    /** Mặc định tuNgay = hôm nay, denNgay = tuNgay + 30; ném lỗi khi khoảng ngày sai hoặc quá 366 ngày. */
+    private static BoLoc boLoc(LocalDate tuNgay, LocalDate denNgay, String tuKhoa) {
         LocalDate tu = tuNgay == null ? LocalDate.now() : tuNgay;
         LocalDate den = denNgay == null ? tu.plusDays(SO_NGAY_MAC_DINH) : denNgay;
         KhoangNgay.kiemTra(tu, den, SO_NGAY_TOI_DA);
@@ -79,9 +117,7 @@ public class QuanTriLichHenServiceImpl implements QuanTriLichHenService {
         String ma = daCat.matches(DANG_MA_TRA_CUU) ? daCat.toUpperCase(Locale.ROOT) : null;
         String cccd = daCat.matches(DANG_CCCD) ? daCat : null;
         String mau = ma == null && cccd == null ? MauTimKiem.chua(daCat) : null;
-        return TrangDuLieu.tu(lichHenRepository.timChoQuanTri(tu.atStartOfDay(), den.plusDays(1).atStartOfDay(),
-                idChuyenKhoa, idBacSi, idPhongKham, trangThai, kenhDat, canDoiLich, canDoiChieu, ma, cccd, mau,
-                PageRequest.of(trang, kichThuoc)).map(lichHen -> lichHenMapper.toTrongCaResponse(lichHen, true)));
+        return new BoLoc(tu.atStartOfDay(), den.plusDays(1).atStartOfDay(), ma, cccd, mau);
     }
 
     @Override

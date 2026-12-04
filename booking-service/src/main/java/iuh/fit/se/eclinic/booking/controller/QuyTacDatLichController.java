@@ -22,7 +22,7 @@ public class QuyTacDatLichController {
     private final CauHinhService cauHinhService;
 
     @Operation(summary = "Quy tắc bệnh nhân cần biết: đặt trước tối thiểu (phút) / tối đa (ngày), hạn hủy / đổi lịch"
-            + " (phút trước giờ khám), số lần đổi lịch, số lịch còn hiệu lực của 1 người khám. Không cần đăng nhập")
+            + " (phút trước giờ khám), số lần đổi lịch, số lịch tối đa mỗi tuần của 1 người khám. Không cần đăng nhập")
     @GetMapping
     @CacheCongKhai
     public PhanHoiApi<QuyTacDatLichResponse> xem() {

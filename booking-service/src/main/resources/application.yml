@@ -81,12 +81,14 @@ app:
     duong-dan: /phieu-kham/
     # Cạnh ảnh QR (pixel) khi request không gửi kichThuoc
     kich-thuoc-qr: 300
+    # Trang mở phiếu khám bằng mã tra cứu + 4 số cuối SĐT = frontend-url + duong-dan-tra-cuu (ghi trong email lịch hẹn)
+    duong-dan-tra-cuu: /my-appointments
   dat-lich:
     # Lượt khám chỉ đặt được khi còn cách giờ bắt đầu ít nhất khoảng này
     dat-truoc-toi-thieu: ${BOOKING_MIN_LEAD:30m}
     # Chỉ đặt được lịch trong số ngày tới này (tính cả hôm nay)
     so-ngay-dat-truoc-toi-da: ${BOOKING_MAX_DAYS:30}
-    # Số lịch sắp tới còn hiệu lực tối đa của 1 hồ sơ và của 1 SĐT liên hệ
+    # Số lịch còn hiệu lực tối đa trong 1 tuần (thứ Hai–Chủ nhật của giờ khám) của 1 hồ sơ và của 1 SĐT liên hệ
     so-lich-hieu-luc-toi-da-moi-ho-so: ${BOOKING_MAX_ACTIVE_PER_PATIENT:3}
     so-lich-hieu-luc-toi-da-moi-so-dien-thoai: ${BOOKING_MAX_ACTIVE_PER_PHONE:5}
     # Số lần đặt tối đa từ 1 IP trong 1 cửa sổ (Redis lỗi thì bỏ qua giới hạn)
@@ -101,6 +103,12 @@ app:
     so-lan-toi-da-moi-ma: ${RELINK_CODE_LIMIT:3}
     so-lan-toi-da-moi-ip: ${RELINK_IP_LIMIT:10}
     cua-so: ${RELINK_WINDOW:1h}
+  tra-cuu-phieu-kham:
+    # Số lần nhập sai mã tra cứu / 4 số cuối tối đa cho 1 mã và 1 IP trong 1 cửa sổ; đúng thì xoá đếm của mã; Redis lỗi
+    # thì bỏ qua
+    so-lan-sai-toi-da-moi-ma: ${TICKET_LOOKUP_CODE_LIMIT:5}
+    so-lan-sai-toi-da-moi-ip: ${TICKET_LOOKUP_IP_LIMIT:20}
+    cua-so: ${TICKET_LOOKUP_WINDOW:15m}
   danh-gia:
     # Bệnh nhân sửa được đánh giá đã gửi trong số ngày này kể từ lúc gửi
     so-ngay-duoc-sua: ${RATING_EDIT_DAYS:7}

@@ -73,8 +73,8 @@ public class QuanLyHoSoBenhNhanServiceImpl implements QuanLyHoSoBenhNhanService 
                         .collect(Collectors.toMap(SoLichHenTheoHoSo::getIdHoSo, SoLichHenTheoHoSo::getSoLichHen));
         return TrangDuLieu.tu(ketQua.map(hoSo -> new HoSoBenhNhanDongResponse(hoSo.getId(), hoSo.getMaNguoiBenh(),
                 hoSo.getHoTen(), hoSo.getNgaySinh(), hoSo.getGioiTinh(), hoSo.getSoDienThoai(),
-                CheThongTin.cccdGiuBonSoCuoi(hoSo.getCccd()), hoSo.getTaiKhoan() != null, hoSo.getTrangThaiLienKet(),
-                soLichHen.getOrDefault(hoSo.getId(), 0L), hoSo.getNgayTao())));
+                CheThongTin.cccdGiuBonSoCuoi(hoSo.getCccd()), hoSo.getDiaChi(), hoSo.getTaiKhoan() != null,
+                hoSo.getTrangThaiLienKet(), soLichHen.getOrDefault(hoSo.getId(), 0L), hoSo.getNgayTao())));
     }
 
     @Override
@@ -113,8 +113,14 @@ public class QuanLyHoSoBenhNhanServiceImpl implements QuanLyHoSoBenhNhanService 
                 .orElseThrow(() -> new LoiKhongTimThay("HoSoBenhNhan", id));
         entityManager.refresh(hoSo);
         if (cccd != null && !cccd.equals(hoSo.getCccd())) {
-            if (hoSo.getCccd() != null) {
-                throw new LoiNghiepVu(MaLoi.DU_LIEU_KHONG_HOP_LE, "loi.DU_LIEU_KHONG_HOP_LE.doiCccd");
+            String cccdCu = hoSo.getCccd();
+            if (cccdCu != null) {
+                // Sửa số CCCD đã có (đối chiếu thấy nhập sai): không bao giờ tự gộp; số mới đã thuộc hồ sơ khác thì từ chối
+                if (hoSoBenhNhanRepository.findByCccd(cccd).filter(khac -> !khac.getId().equals(id)).isPresent()) {
+                    throw new LoiNghiepVu(MaLoi.CCCD_DA_CO_HO_SO, "loi.CCCD_DA_CO_HO_SO.doiCccd");
+                }
+                log.info("Sửa CCCD hồ sơ bệnh nhân id={}: {} -> {}, người sửa id={} ({})", id,
+                        CheThongTin.cccdGiuBonSoCuoi(cccdCu), CheThongTin.cccdGiuBonSoCuoi(cccd), idNguoiSua, loai);
             }
             hoSo.setCccd(cccd);
         }

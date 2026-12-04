@@ -134,8 +134,8 @@ public class ThongBaoLichHenServiceImpl implements ThongBaoLichHenService {
             return null;
         }
         suKien.setKhoaMau("email.capLaiLienKet");
-        // Tham số thứ 8: link sổ khám, chuỗi rỗng khi chưa khám (mẫu bỏ nút sổ khám)
-        suKien.setThamSo(thamSoEmail(lichHen).chu(lienKetSoKham).toJson());
+        // Tham số thứ 8: link sổ khám, chuỗi rỗng khi chưa khám (mẫu bỏ nút sổ khám); rồi SĐT + link tra cứu
+        suKien.setThamSo(themSoDienThoai(thamSoEmail(lichHen).chu(lienKetSoKham), lichHen).toJson());
         suKien.setTepLich(lichIcsService.tao(lichHen, suKien.getNgonNgu()));
         suKienThongBaoRepository.save(suKien);
         return suKien.getEmailNhan();
@@ -191,7 +191,7 @@ public class ThongBaoLichHenServiceImpl implements ThongBaoLichHenService {
             return;
         }
         suKien.setKhoaMau(khoaMau);
-        suKien.setThamSo(thamSoEmail(lichHen).toJson());
+        suKien.setThamSo(themSoDienThoai(thamSoEmail(lichHen), lichHen).toJson());
         if (MAU_KEM_LICH.contains(khoaMau)) {
             // Theo ngôn ngữ của email; soạn lúc xếp email nên là trạng thái của đúng thao tác này
             suKien.setTepLich(lichIcsService.tao(lichHen, suKien.getNgonNgu()));
@@ -199,12 +199,25 @@ public class ThongBaoLichHenServiceImpl implements ThongBaoLichHenService {
         suKienThongBaoRepository.save(suKien);
     }
 
+    /**
+     * 7 tham số đầu: họ tên, giờ khám, bác sĩ, phòng, tầng, mã tra cứu, link phiếu khám. Mẫu cấp lại liên kết thêm
+     * link sổ khám; sau cùng luôn là 2 tham số của {@link #themSoDienThoai}.
+     */
     private ThamSoThongBao thamSoEmail(LichHen lichHen) {
         PhongKham phong = lichHen.getPhongKham();
         return ThamSoThongBao.tao().chu(tenBenhNhan(lichHen)).gioNgay(gioKham(lichHen))
                 .chu(tenBacSi(lichHen)).haiNgonNgu(phong.getTenPhong(), phong.getTenPhongEn())
                 .haiNgonNgu(phong.getTang(), phong.getTangEn()).chu(lichHen.getMaTraCuu())
                 .chu(phieuKhamProperties.lienKet(lichHen.getMaTokenPhieuKham()));
+    }
+
+    /**
+     * 2 tham số cuối: SĐT đặt lịch (đúng SĐT mà tra cứu phiếu khám bằng 4 số cuối đối chiếu) và link trang tra cứu.
+     * Email xếp hàng trước khi có 2 tham số này vẫn soạn được, chỉ không có dòng SĐT.
+     */
+    private ThamSoThongBao themSoDienThoai(ThamSoThongBao thamSo, LichHen lichHen) {
+        return thamSo.chu(CapLaiLienKetServiceImpl.soDienThoaiDoiChieu(lichHen))
+                .chu(phieuKhamProperties.lienKetTraCuu());
     }
 
     /** Dòng email chờ gửi cho người đặt lịch hẹn này, đã có địa chỉ và ngôn ngữ, chưa có mẫu. */

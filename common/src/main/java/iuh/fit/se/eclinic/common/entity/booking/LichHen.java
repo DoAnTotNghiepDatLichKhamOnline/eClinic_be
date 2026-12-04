@@ -166,6 +166,13 @@ public class LichHen extends AuditableEntity {
     @Column(name = "goi_luc")
     private LocalDateTime goiLuc;
 
+    /**
+     * Lúc bác sĩ đưa bệnh nhân vắng mặt lại hàng đợi: đứng sau mọi người đang chờ của ca (theo lúc đưa lại). Null khi
+     * không chờ theo lượt xếp lại (chưa từng xếp lại, hoặc đã được gọi / vắng mặt lần nữa).
+     */
+    @Column(name = "xep_lai_luc")
+    private LocalDateTime xepLaiLuc;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_lich_hen_cu")
     private LichHen lichHenCu;
@@ -202,6 +209,12 @@ public class LichHen extends AuditableEntity {
             case KHONG_DEN -> TrangThaiHangDoi.VANG_MAT;
             default -> trangThaiHangDoi;
         };
+    }
+
+    /** Có mặt trong hàng đợi khám: còn khám được, đã khám xong hoặc không đến; lịch chờ đổi sang ca khác thì không. */
+    public boolean trongHangDoi() {
+        return !canDoiLich && (trangThai == TrangThaiLichHen.DA_XAC_NHAN
+                || trangThai == TrangThaiLichHen.DA_HOAN_THANH || trangThai == TrangThaiLichHen.KHONG_DEN);
     }
 
 }

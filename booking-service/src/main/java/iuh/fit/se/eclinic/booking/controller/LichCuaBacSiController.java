@@ -24,6 +24,7 @@ import iuh.fit.se.eclinic.booking.dto.request.SuaHoSoBenhNhanRequest;
 import iuh.fit.se.eclinic.booking.dto.response.CaLamViecResponse;
 import iuh.fit.se.eclinic.booking.dto.response.CapLaiLienKetResponse;
 import iuh.fit.se.eclinic.booking.dto.response.HoSoKhamResponse;
+import iuh.fit.se.eclinic.booking.dto.response.HoSoNguoiBenhResponse;
 import iuh.fit.se.eclinic.booking.dto.response.LichHenTrongCaResponse;
 import iuh.fit.se.eclinic.booking.service.BacSiHuyLichHenService;
 import iuh.fit.se.eclinic.booking.service.CapLaiLienKetService;
@@ -125,10 +126,19 @@ public class LichCuaBacSiController {
         return PhanHoiApi.ok(hoSoKhamService.theoLichHen(NguoiDungHienTai.layIdTaiKhoan(), id));
     }
 
-    @Operation(summary = "Sửa hồ sơ bệnh nhân của 1 lịch hẹn của tôi sau khi đối chiếu giấy tờ; số CCCD chỉ điền được khi"
-            + " hồ sơ chưa có. cccdGiamHo: CCCD người giám hộ trên lịch hẹn, cho trẻ dưới 14 tuổi chưa có CCCD (400 nếu"
-            + " lịch hẹn không có người giám hộ). Số CCCD đã thuộc hồ sơ khác: gộp hồ sơ này vào hồ sơ đó (hồ sơ khám trả"
-            + " về là hồ sơ đó), hoặc gửi quản trị viên duyệt gộp khi cả 2 hồ sơ có tài khoản")
+    @Operation(summary = "Hồ sơ người bệnh đầy đủ (như trang /ho-so công khai: thông tin người bệnh, mọi lượt đã khám"
+            + " xong kèm kết quả) của bệnh nhân của 1 lịch hẹn của tôi, mọi trạng thái, không cần 4 số cuối SĐT."
+            + " maLuotKhamChon = mã lượt khám của lịch hẹn này nếu đã khám xong. Lịch hẹn của bác sĩ khác -> 404")
+    @GetMapping("/lich-hen/{id}/ho-so-nguoi-benh")
+    public PhanHoiApi<HoSoNguoiBenhResponse> hoSoNguoiBenh(@PathVariable Long id) {
+        return PhanHoiApi.ok(hoSoKhamService.hoSoNguoiBenh(NguoiDungHienTai.layIdTaiKhoan(), id));
+    }
+
+    @Operation(summary = "Sửa hồ sơ bệnh nhân của 1 lịch hẹn của tôi sau khi đối chiếu giấy tờ. cccdGiamHo: CCCD người"
+            + " giám hộ trên lịch hẹn, cho trẻ dưới 14 tuổi chưa có CCCD (400 nếu lịch hẹn không có người giám hộ). Hồ sơ"
+            + " chưa có CCCD: số CCCD đã thuộc hồ sơ khác thì gộp hồ sơ này vào hồ sơ đó (hồ sơ khám trả về là hồ sơ đó),"
+            + " hoặc gửi quản trị viên duyệt gộp khi cả 2 hồ sơ có tài khoản. Hồ sơ đã có CCCD: sửa được sang số chưa thuộc"
+            + " hồ sơ nào, không bao giờ tự gộp (409 CCCD_DA_CO_HO_SO nếu số mới đã thuộc hồ sơ khác)")
     @PutMapping("/lich-hen/{id}/benh-nhan")
     public PhanHoiApi<HoSoKhamResponse> suaBenhNhan(@PathVariable Long id,
             @Valid @RequestBody SuaHoSoBenhNhanRequest request) {
