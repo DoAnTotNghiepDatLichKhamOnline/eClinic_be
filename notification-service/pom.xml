@@ -9,7 +9,7 @@
     </parent>
     <artifactId>notification-service</artifactId>
     <name>notification-service</name>
-    <description>NOTI-01: thông báo trong ứng dụng, gửi email</description>
+    <description>NOTI-01: thông báo trong ứng dụng, email và SMS qua Zunoy Sandbox/eSMS</description>
 
     <dependencies>
         <dependency>
