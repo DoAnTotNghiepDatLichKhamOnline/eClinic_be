@@ -129,16 +129,16 @@ public class ThongBaoLichHenServiceImpl implements ThongBaoLichHenService {
 
     @Override
     public String emailCapLaiLienKet(LichHen lichHen, String lienKetSoKham) {
-        SuKienThongBao suKien = emailCho(lichHen);
-        if (suKien == null) {
-            return null;
+        String thamSo = themSoDienThoai(thamSoEmail(lichHen).chu(lienKetSoKham), lichHen).toJson();
+        SuKienThongBao email = emailCho(lichHen);
+        if (email != null) {
+            email.setKhoaMau("email.capLaiLienKet");
+            email.setThamSo(thamSo);
+            email.setTepLich(lichIcsService.tao(lichHen, email.getNgonNgu()));
+            suKienThongBaoRepository.save(email);
         }
-        suKien.setKhoaMau("email.capLaiLienKet");
-        // Tham số thứ 8: link sổ khám, chuỗi rỗng khi chưa khám (mẫu bỏ nút sổ khám); rồi SĐT + link tra cứu
-        suKien.setThamSo(themSoDienThoai(thamSoEmail(lichHen).chu(lienKetSoKham), lichHen).toJson());
-        suKien.setTepLich(lichIcsService.tao(lichHen, suKien.getNgonNgu()));
-        suKienThongBaoRepository.save(suKien);
-        return suKien.getEmailNhan();
+        ghiSms(lichHen, "email.capLaiLienKet", thamSo);
+        return email == null ? null : email.getEmailNhan();
     }
 
     @Override
@@ -173,30 +173,46 @@ public class ThongBaoLichHenServiceImpl implements ThongBaoLichHenService {
         for (Long idTaiKhoan : taiKhoanPhiaBenhNhan(lichHen)) {
             ghi(LoaiThongBao.NHAC_TAI_KHAM, idTaiKhoan, lichHen, khoaThongBao, thamSo);
         }
+        String thamSoTaiKham = ThamSoThongBao.tao().chu(tenBenhNhan(lichHen)).ngay(benhAn.getNgayTaiKhamDeXuat())
+                .chu(tenBacSi).chu(phieuKhamProperties.frontendUrl() + nhacTaiKhamProperties.duongDanDatLich()).toJson();
         SuKienThongBao email = emailCho(lichHen);
-        if (email == null) {
-            return;
+        if (email != null) {
+            email.setKhoaMau(khoaEmail);
+            email.setThamSo(thamSoTaiKham);
+            suKienThongBaoRepository.save(email);
         }
-        email.setKhoaMau(khoaEmail);
-        email.setThamSo(ThamSoThongBao.tao().chu(tenBenhNhan(lichHen)).ngay(benhAn.getNgayTaiKhamDeXuat())
-                .chu(tenBacSi)
-                .chu(phieuKhamProperties.frontendUrl() + nhacTaiKhamProperties.duongDanDatLich()).toJson());
-        suKienThongBaoRepository.save(email);
+        ghiSms(lichHen, khoaEmail, thamSoTaiKham);
     }
 
     /** Thứ tự tham số của mọi mẫu email lịch hẹn, khớp {@code MauEmail} của notification-service. */
     private void ghiEmail(LichHen lichHen, String khoaMau) {
-        SuKienThongBao suKien = emailCho(lichHen);
-        if (suKien == null) {
-            return;
+        String thamSo = themSoDienThoai(thamSoEmail(lichHen), lichHen).toJson();
+        SuKienThongBao email = emailCho(lichHen);
+        if (email != null) {
+            email.setKhoaMau(khoaMau);
+            email.setThamSo(thamSo);
+            if (MAU_KEM_LICH.contains(khoaMau)) {
+                email.setTepLich(lichIcsService.tao(lichHen, email.getNgonNgu()));
+            }
+            suKienThongBaoRepository.save(email);
         }
-        suKien.setKhoaMau(khoaMau);
-        suKien.setThamSo(themSoDienThoai(thamSoEmail(lichHen), lichHen).toJson());
-        if (MAU_KEM_LICH.contains(khoaMau)) {
-            // Theo ngôn ngữ của email; soạn lúc xếp email nên là trạng thái của đúng thao tác này
-            suKien.setTepLich(lichIcsService.tao(lichHen, suKien.getNgonNgu()));
-        }
-        suKienThongBaoRepository.save(suKien);
+        // SMS là sự kiện độc lập, dùng cùng mẫu/tham số nhưng có số điện thoại làm người nhận.
+        ghiSms(lichHen, khoaMau, thamSo);
+    }
+
+    private void ghiSms(LichHen lichHen, String khoaMau, String thamSo) {
+        String soDienThoai = CapLaiLienKetServiceImpl.soDienThoaiDoiChieu(lichHen);
+        if (soDienThoai == null || soDienThoai.isBlank()) return;
+        TaiKhoan taiKhoanDat = lichHen.getTaiKhoanDat();
+        NgonNgu ngonNgu = taiKhoanDat != null ? taiKhoanDat.getNgonNgu() : lichHen.getNgonNgu();
+        SuKienThongBao sms = new SuKienThongBao();
+        sms.setKenh(KenhThongBao.SMS);
+        sms.setSoDienThoaiNhan(soDienThoai);
+        sms.setNgonNgu(ngonNgu == null ? NgonNgu.VI : ngonNgu);
+        sms.setIdLichHen(lichHen.getId());
+        sms.setKhoaMau(khoaMau);
+        sms.setThamSo(thamSo);
+        suKienThongBaoRepository.save(sms);
     }
 
     /**

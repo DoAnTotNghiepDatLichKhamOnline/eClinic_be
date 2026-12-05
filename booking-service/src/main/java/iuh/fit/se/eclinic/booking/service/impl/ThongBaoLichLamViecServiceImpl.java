@@ -248,6 +248,18 @@ public class ThongBaoLichLamViecServiceImpl implements ThongBaoLichLamViecServic
         email.setKhoaMau("email.lichLamViec");
         email.setThamSo(thamSo.toJson());
         suKienThongBaoRepository.save(email);
+
+        // Email lịch làm việc cũng có SMS tương ứng nếu tài khoản bác sĩ có số điện thoại.
+        String soDienThoai = taiKhoan.getSoDienThoai();
+        if (soDienThoai != null && !soDienThoai.isBlank()) {
+            SuKienThongBao sms = new SuKienThongBao();
+            sms.setKenh(KenhThongBao.SMS);
+            sms.setSoDienThoaiNhan(soDienThoai);
+            sms.setNgonNgu(taiKhoan.getNgonNgu() == null ? NgonNgu.VI : taiKhoan.getNgonNgu());
+            sms.setKhoaMau("email.lichLamViec");
+            sms.setThamSo(thamSo.toJson());
+            suKienThongBaoRepository.save(sms);
+        }
     }
 
     /** "Phòng 101 · Tầng 1"; phòng không ghi tầng thì chỉ có tên phòng. */
@@ -295,7 +307,7 @@ public class ThongBaoLichLamViecServiceImpl implements ThongBaoLichLamViecServic
     }
 
     private void ghi(LoaiThongBao loai, Long idTaiKhoan, Long idLichHen, Long idYeuCau, String khoaMau,
-            ThamSoThongBao thamSo) {
+                     ThamSoThongBao thamSo) {
         SuKienThongBao suKien = new SuKienThongBao();
         suKien.setLoai(loai);
         suKien.setIdTaiKhoan(idTaiKhoan);

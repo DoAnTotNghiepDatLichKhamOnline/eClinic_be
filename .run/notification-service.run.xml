@@ -1,10 +1,12 @@
 <component name="ProjectRunConfigurationManager">
   <configuration default="false" name="notification-service" type="Application" factoryName="Application">
+    <option name="envFilePaths">
+      <option value="$PROJECT_DIR$/.env" />
+    </option>
     <option name="MAIN_CLASS_NAME" value="iuh.fit.se.eclinic.NotificationServiceApplication" />
     <module name="notification-service" />
-    <option name="VM_PARAMETERS" value="-Xmx512m -XX:TieredStopAtLevel=1" />
-    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
     <shortenClasspath name="ARGS_FILE" />
+    <option name="VM_PARAMETERS" value="-Xmx512m -XX:TieredStopAtLevel=1" />
     <method v="2">
       <option name="Make" enabled="true" />
     </method>

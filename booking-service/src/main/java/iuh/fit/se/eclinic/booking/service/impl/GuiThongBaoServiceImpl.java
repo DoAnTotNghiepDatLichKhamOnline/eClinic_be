@@ -12,6 +12,7 @@ import org.springframework.web.client.RestClientException;
 
 import iuh.fit.se.eclinic.booking.client.ThongBaoClient;
 import iuh.fit.se.eclinic.booking.client.ThongBaoClient.EmailCanGui;
+import iuh.fit.se.eclinic.booking.client.ThongBaoClient.SmsCanGui;
 import iuh.fit.se.eclinic.booking.client.ThongBaoClient.ThongBaoCanGui;
 import iuh.fit.se.eclinic.booking.repository.SuKienThongBaoRepository;
 import iuh.fit.se.eclinic.booking.service.GuiThongBaoService;
@@ -46,12 +47,14 @@ public class GuiThongBaoServiceImpl implements GuiThongBaoService {
             return 0;
         }
         List<Long> daGui = new ArrayList<>();
-        // 2 kênh đi 2 API của notification-service; mất kết nối ở kênh đầu thì không thử kênh sau
+        // 3 kênh độc lập: lỗi email không được chặn việc chuyển SMS sang notification-service.
         boolean thongSuot = guiLo(theoKenh(choGui, KenhThongBao.CHUONG),
                 lo -> thongBaoClient.gui(lo.stream().map(GuiThongBaoServiceImpl::toCanGui).toList()), daGui)
-                && guiLo(theoKenh(choGui, KenhThongBao.EMAIL),
-                        lo -> thongBaoClient.guiEmail(lo.stream().map(GuiThongBaoServiceImpl::toEmailCanGui).toList()),
-                        daGui);
+                & guiLo(theoKenh(choGui, KenhThongBao.EMAIL),
+                lo -> thongBaoClient.guiEmail(lo.stream().map(GuiThongBaoServiceImpl::toEmailCanGui).toList()),
+                daGui)
+                & guiLo(theoKenh(choGui, KenhThongBao.SMS),
+                lo -> thongBaoClient.guiSms(lo.stream().map(GuiThongBaoServiceImpl::toSmsCanGui).toList()), daGui);
         if (thongSuot && dangMatKetNoi) {
             dangMatKetNoi = false;
             log.info("Đã gửi lại được thông báo sang notification-service");
@@ -117,6 +120,11 @@ public class GuiThongBaoServiceImpl implements GuiThongBaoService {
         return new ThongBaoCanGui(NGUON + suKien.getId(), suKien.getLoai(), suKien.getIdTaiKhoan(),
                 suKien.getIdLichHen(), suKien.getIdYeuCau(), suKien.getKhoaMau(), suKien.getThamSo(),
                 suKien.getNoiDung());
+    }
+
+    private static SmsCanGui toSmsCanGui(SuKienThongBao suKien) {
+        return new SmsCanGui("booking-sms:" + suKien.getId(), suKien.getSoDienThoaiNhan(), suKien.getNgonNgu(),
+                suKien.getKhoaMau(), suKien.getThamSo(), suKien.getIdLichHen());
     }
 
     private static EmailCanGui toEmailCanGui(SuKienThongBao suKien) {
