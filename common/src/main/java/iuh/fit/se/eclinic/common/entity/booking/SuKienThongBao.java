@@ -45,7 +45,11 @@ public class SuKienThongBao extends HangChoGui {
     @Column(name = "email_nhan", length = 255)
     private String emailNhan;
 
-    /** Ngôn ngữ của email, chỉ có ở dòng kênh EMAIL. */
+    /** Số điện thoại nhận, chỉ có ở dòng kênh SMS. */
+    @Column(name = "so_dien_thoai_nhan", length = 20)
+    private String soDienThoaiNhan;
+
+    /** Ngôn ngữ của email/SMS. */
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "ngon_ngu", length = 5)
