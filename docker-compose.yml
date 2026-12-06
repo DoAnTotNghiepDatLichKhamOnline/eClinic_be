@@ -266,6 +266,8 @@ services:
       ZUNOY_ENDPOINT: ${ZUNOY_ENDPOINT:-https://mock-sms.zunoy.com/sms/new/message}
       ZUNOY_API_KEY: ${ZUNOY_API_KEY:-}
       ZUNOY_SENDER: ${ZUNOY_SENDER:-eClinic}
+      ZUNOY_SENDER_ID: ${ZUNOY_SENDER_ID:-143}
+      ZUNOY_INCLUDE_PHONE_IN_MESSAGE: ${ZUNOY_INCLUDE_PHONE_IN_MESSAGE:-true}
       # Các biến eSMS dùng khi SMS_PROVIDER=ESMS.
       ESMS_SANDBOX: ${ESMS_SANDBOX:-true}
       ESMS_ENDPOINT: ${ESMS_ENDPOINT:-https://rest.esms.vn/MainService.svc/json/SendMultipleMessage_V4_post_json/}
