@@ -261,6 +261,24 @@ services:
       NOTIFICATION_MAIL_INTERVAL: ${NOTIFICATION_MAIL_INTERVAL:-5s}
       NOTIFICATION_MAIL_RETRY_WAITS: ${NOTIFICATION_MAIL_RETRY_WAITS:-1m,5m,30m,2h}
       NOTIFICATION_MAIL_CLEANUP_CRON: ${NOTIFICATION_MAIL_CLEANUP_CRON:-0 40 3 * * *}
+      # SMS mặc định qua Zunoy Sandbox; chỉ lưu payload trong SMS Inbox, không gửi ra nhà mạng.
+      SMS_PROVIDER: ${SMS_PROVIDER:-ZUNOY}
+      ZUNOY_ENDPOINT: ${ZUNOY_ENDPOINT:-https://mock-sms.zunoy.com/sms/new/message}
+      ZUNOY_API_KEY: ${ZUNOY_API_KEY:-}
+      ZUNOY_SENDER: ${ZUNOY_SENDER:-eClinic}
+      ZUNOY_SENDER_ID: ${ZUNOY_SENDER_ID:-143}
+      ZUNOY_INCLUDE_PHONE_IN_MESSAGE: ${ZUNOY_INCLUDE_PHONE_IN_MESSAGE:-true}
+      # Các biến eSMS dùng khi SMS_PROVIDER=ESMS.
+      ESMS_SANDBOX: ${ESMS_SANDBOX:-true}
+      ESMS_ENDPOINT: ${ESMS_ENDPOINT:-https://rest.esms.vn/MainService.svc/json/SendMultipleMessage_V4_post_json/}
+      ESMS_API_KEY: ${ESMS_API_KEY:-}
+      ESMS_SECRET_KEY: ${ESMS_SECRET_KEY:-}
+      ESMS_BRANDNAME: ${ESMS_BRANDNAME:-Baotrixemay}
+      ESMS_SMS_TYPE: ${ESMS_SMS_TYPE:-2}
+      ESMS_IS_UNICODE: ${ESMS_IS_UNICODE:-1}
+      NOTIFICATION_SMS_INTERVAL: ${NOTIFICATION_SMS_INTERVAL:-5s}
+      NOTIFICATION_SMS_RETRY_WAITS: ${NOTIFICATION_SMS_RETRY_WAITS:-1m,5m,30m,2h}
+      NOTIFICATION_SMS_CLEANUP_CRON: ${NOTIFICATION_SMS_CLEANUP_CRON:-0 45 3 * * *}
     healthcheck:
       <<: *kiem-tra
       test: ["CMD", "curl", "-fsS", "http://localhost:8086/actuator/health"]

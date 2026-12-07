@@ -7,6 +7,9 @@ public enum KenhThongBao {
     CHUONG,
 
     /** Email, gửi tới 1 địa chỉ (người nhận có thể không có tài khoản). */
-    EMAIL
+    EMAIL,
+
+    /** SMS chăm sóc khách hàng, gửi tới số điện thoại người đặt lịch. */
+    SMS
 
 }

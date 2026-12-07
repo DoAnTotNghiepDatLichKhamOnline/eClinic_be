@@ -13,6 +13,8 @@ import iuh.fit.se.eclinic.common.dto.PhanHoiApi;
 import iuh.fit.se.eclinic.common.security.KhoaNoiBo;
 import iuh.fit.se.eclinic.notification.dto.request.TaoEmailRequest;
 import iuh.fit.se.eclinic.notification.dto.request.TaoThongBaoRequest;
+import iuh.fit.se.eclinic.notification.dto.request.TaoSmsRequest;
+import iuh.fit.se.eclinic.notification.service.SmsService;
 import iuh.fit.se.eclinic.notification.dto.response.KetQuaNhanThongBaoResponse;
 import iuh.fit.se.eclinic.notification.service.EmailService;
 import iuh.fit.se.eclinic.notification.service.ThongBaoService;
@@ -29,6 +31,7 @@ import lombok.RequiredArgsConstructor;
 public class NoiBoController {
 
     private final EmailService emailService;
+    private final SmsService smsService;
     private final ThongBaoService thongBaoService;
     private final KhoaNoiBo khoaNoiBo;
 
@@ -38,6 +41,15 @@ public class NoiBoController {
             @RequestBody @NotEmpty @Size(max = 100) List<@Valid TaoEmailRequest> danhSach) {
         khoaNoiBo.kiemTra(khoa);
         return PhanHoiApi.ok(emailService.nhan(danhSach));
+    }
+
+
+    @PostMapping("/sms")
+    public PhanHoiApi<KetQuaNhanThongBaoResponse> nhanSms(
+            @RequestHeader(name = KhoaNoiBo.TEN_HEADER, required = false) String khoa,
+            @RequestBody @NotEmpty @Size(max = 100) List<@Valid TaoSmsRequest> danhSach) {
+        khoaNoiBo.kiemTra(khoa);
+        return PhanHoiApi.ok(smsService.nhan(danhSach));
     }
 
     @PostMapping("/thong-bao")

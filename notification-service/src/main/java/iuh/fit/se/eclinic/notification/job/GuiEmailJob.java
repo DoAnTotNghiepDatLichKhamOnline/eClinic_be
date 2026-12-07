@@ -4,16 +4,18 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import iuh.fit.se.eclinic.notification.service.EmailService;
+import iuh.fit.se.eclinic.notification.service.SmsService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/** Gửi email đến hạn theo {@code app.email.chu-ky-gui}, và mỗi sáng xoá email đã gửi quá hạn giữ. */
+/** Gửi email/SMS đến hạn theo chu kỳ riêng và dọn các hàng đợi đã hoàn tất. */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class GuiEmailJob {
 
     private final EmailService emailService;
+    private final SmsService smsService;
 
     @Scheduled(fixedDelayString = "${app.email.chu-ky-gui}", initialDelayString = "${app.email.chu-ky-gui}")
     public void gui() {
@@ -23,6 +25,20 @@ public class GuiEmailJob {
         } catch (RuntimeException e) {
             log.error("Gửi email đang chờ thất bại", e);
         }
+    }
+
+    @Scheduled(fixedDelayString = "${app.sms.chu-ky-gui}", initialDelayString = "${app.sms.chu-ky-gui}")
+    public void guiSms() {
+        try { smsService.guiDangCho(); }
+        catch (RuntimeException e) { log.error("Gửi SMS đang chờ thất bại", e); }
+    }
+
+    @Scheduled(cron = "${app.sms.cron-don}")
+    public void donSms() {
+        try {
+            int soDong = smsService.donDaXong();
+            log.info("Đã xoá {} SMS đã gửi / đã bỏ quá hạn giữ", soDong);
+        } catch (RuntimeException e) { log.error("Xoá SMS đã xong thất bại", e); }
     }
 
     @Scheduled(cron = "${app.email.cron-don}")
