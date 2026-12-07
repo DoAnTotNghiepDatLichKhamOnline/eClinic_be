@@ -292,6 +292,31 @@ public class DuLieuMauServiceImpl implements DuLieuMauService {
 
     @Override
     @Transactional
+    public int boSungChungChi() {
+        List<BacSi> chuaCo = entityManager.createQuery("""
+                select b from BacSi b join fetch b.taiKhoan t join fetch b.chuyenKhoa c
+                where t.email like 'bacsi%@eclinic.local' and b.chungChi is null and b.chungChiEn is null
+                  and b.phienBanHoSo = 1
+                order by b.id
+                """, BacSi.class)
+                .getResultList();
+        int namNay = LocalDate.now().getYear();
+        for (BacSi bacSi : chuaCo) {
+            int nam = bacSi.getNamBatDauHanhNghe() != null ? bacSi.getNamBatDauHanhNghe() : namNay - 5;
+            ChuyenKhoa chuyenKhoa = bacSi.getChuyenKhoa();
+            String tenEn = chuyenKhoa.getTenChuyenKhoaEn() != null ? chuyenKhoa.getTenChuyenKhoaEn()
+                    : chuyenKhoa.getTenChuyenKhoa();
+            bacSi.setChungChi(String.join("\n", HoSoBacSiMau.chungChi(chuyenKhoa.getTenChuyenKhoa(), nam)));
+            bacSi.setChungChiEn(String.join("\n", DuLieuMauTiengAnh.chungChi(tenEn, nam)));
+        }
+        if (!chuaCo.isEmpty()) {
+            log.info("Đã bổ sung chứng chỉ mẫu cho {} bác sĩ", chuaCo.size());
+        }
+        return chuaCo.size();
+    }
+
+    @Override
+    @Transactional
     public int boSungTrieuChung() {
         int soDong = 0;
         for (ChuyenKhoaMau mau : DuLieuMau.CHUYEN_KHOA) {

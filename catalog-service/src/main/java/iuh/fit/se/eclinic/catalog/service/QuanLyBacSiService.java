@@ -23,7 +23,11 @@ public interface QuanLyBacSiService {
 
     AnhHuongNgungCongTacResponse anhHuongNgungCongTac(Long idBacSi);
 
-    /** 3 bước gọi lại được: ngừng công tác, booking-service hủy ca, identity-service khoá tài khoản. */
+    /**
+     * 3 bước gọi lại được: ngừng công tác, booking-service hủy ca, identity-service khoá tài khoản. Bước 2 và 3 chạy
+     * độc lập: một service không phản hồi thì bước kia vẫn chạy, rồi trả 503 DICH_VU_NOI_BO_LOI nói việc còn lại.
+     * Gọi lại với bác sĩ đã ngừng công tác thì làm nốt việc còn lại.
+     */
     KetQuaNgungCongTacResponse ngungCongTac(Long idTaiKhoanQuanTri, Long idBacSi, String lyDo);
 
     /** Kích hoạt lại tài khoản rồi đưa bác sĩ về DANG_CONG_TAC. Các ca đã hủy không được khôi phục. */

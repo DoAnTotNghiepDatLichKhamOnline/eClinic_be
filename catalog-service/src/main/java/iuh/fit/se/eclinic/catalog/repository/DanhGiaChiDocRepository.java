@@ -20,10 +20,13 @@ public interface DanhGiaChiDocRepository extends Repository<DanhGia, Long> {
         long getSoDanhGia();
     }
 
-    /** Điểm trung bình (chưa làm tròn) và số đánh giá của từng bác sĩ; bác sĩ chưa có đánh giá nào không có dòng. */
+    /**
+     * Điểm trung bình (chưa làm tròn) và số đánh giá của từng bác sĩ, không tính đánh giá đã ẩn; bác sĩ chưa có đánh giá
+     * nào không có dòng.
+     */
     @Query("""
             select d.bacSi.id as idBacSi, avg(d.soSao) as diemTrungBinh, count(d) as soDanhGia from DanhGia d
-            where d.bacSi.id in :idCacBacSi
+            where d.bacSi.id in :idCacBacSi and d.daAn = false
             group by d.bacSi.id
             """)
     List<DiemTheoBacSi> tinhDiem(Collection<Long> idCacBacSi);

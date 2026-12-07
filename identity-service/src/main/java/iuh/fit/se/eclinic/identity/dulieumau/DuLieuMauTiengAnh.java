@@ -231,6 +231,14 @@ public final class DuLieuMauTiengAnh {
     /** Bản tiếng Anh của nơi cấp giấy phép hành nghề mẫu. */
     public static final String NOI_CAP_GIAY_PHEP = "Ho Chi Minh City Department of Health";
 
+    /** Bản tiếng Anh của {@link HoSoBacSiMau#chungChi}, cùng năm. */
+    public static List<String> chungChi(String tenChuyenKhoaEn, int namBatDau) {
+        int[] nam = HoSoBacSiMau.namChungChi(namBatDau);
+        return List.of(nam[0] + ": Specialty training certificate in " + tenChuyenKhoaEn,
+                nam[1] + ": Advanced Cardiovascular Life Support (ACLS) certificate",
+                nam[2] + ": Continuing medical education (CME) certificate");
+    }
+
     /** Bản tiếng Anh của {@link HoSoBacSiMau#GIAI_THUONG}, cùng số thứ tự. */
     public static final Map<Integer, HoSoBacSiMau.GiaiThuongMau> GIAI_THUONG = Map.of(
             1, new HoSoBacSiMau.GiaiThuongMau(

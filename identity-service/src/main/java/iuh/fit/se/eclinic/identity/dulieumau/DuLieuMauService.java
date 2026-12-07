@@ -17,6 +17,13 @@ public interface DuLieuMauService {
     /** Điền giấy phép, ngôn ngữ khám, giải thưởng, nghiên cứu mẫu cho các bác sĩ mẫu CHƯA có ngôn ngữ khám. */
     int boSungGiayPhepVaNgonNgu();
 
+    /**
+     * Điền chứng chỉ mẫu (2 ngôn ngữ) cho bác sĩ mẫu ({@code bacsi%@eclinic.local}, cả bộ nhỏ lẫn bộ lớn) còn trống cả 2
+     * bản và chưa từng lưu hồ sơ qua form (phiên bản hồ sơ = 1), nên danh sách quản trị viên cố ý xoá không bị điền lại.
+     * Trả số bác sĩ đã điền.
+     */
+    int boSungChungChi();
+
     /** Điền triệu chứng thường gặp (2 ngôn ngữ) cho các chuyên khoa mẫu còn trống cả 2 bản. */
     int boSungTrieuChung();
 

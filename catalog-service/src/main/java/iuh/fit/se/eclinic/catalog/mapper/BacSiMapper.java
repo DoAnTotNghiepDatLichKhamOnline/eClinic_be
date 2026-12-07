@@ -20,6 +20,8 @@ import iuh.fit.se.eclinic.common.entity.catalog.AnhBacSi;
 import iuh.fit.se.eclinic.common.entity.catalog.BacSi;
 import iuh.fit.se.eclinic.common.entity.identity.TaiKhoan;
 import iuh.fit.se.eclinic.common.enums.NgonNgu;
+import iuh.fit.se.eclinic.common.enums.TrangThaiBacSi;
+import iuh.fit.se.eclinic.common.enums.TrangThaiTaiKhoan;
 import iuh.fit.se.eclinic.common.util.DiemDanhGia;
 import iuh.fit.se.eclinic.common.util.MaBacSi;
 
@@ -46,6 +48,7 @@ public class BacSiMapper {
                 bacSi.getChuyenKhoa().ten(ngonNgu), bacSi.tieuSu(ngonNgu), tachDong(bacSi.quaTrinhDaoTao(ngonNgu)),
                 tachDong(bacSi.quaTrinhCongTac(ngonNgu)), tachDong(bacSi.linhVucKhamChua(ngonNgu)),
                 tachDong(bacSi.giaiThuong(ngonNgu)), tachDong(bacSi.congTrinhNghienCuu(ngonNgu)),
+                tachDong(bacSi.chungChi(ngonNgu)),
                 tachNgonNgu(bacSi.getNgonNguKham()), bacSi.getSoGiayPhep(), bacSi.getNgayCapGiayPhep(),
                 bacSi.noiCapGiayPhep(ngonNgu), bacSi.phamViHanhNghe(ngonNgu),
                 danhSachAnh.stream().map(anh -> toAnhResponse(anh, ngonNgu)).toList(),
@@ -70,16 +73,25 @@ public class BacSiMapper {
                 tachDong(bacSi.getLinhVucKhamChua()), tachDong(bacSi.getLinhVucKhamChuaEn()),
                 tachDong(bacSi.getGiaiThuong()), tachDong(bacSi.getGiaiThuongEn()),
                 tachDong(bacSi.getCongTrinhNghienCuu()), tachDong(bacSi.getCongTrinhNghienCuuEn()),
+                tachDong(bacSi.getChungChi()), tachDong(bacSi.getChungChiEn()),
                 bacSi.getPhienBanHoSo(), toAnhQuanTriResponse(danhSachAnh));
     }
 
-    /** 1 dòng của danh bạ bác sĩ cho quản trị viên. */
-    public BacSiQuanTriResponse toDongQuanTri(BacSi bacSi, long soLuotDaKham) {
+    /**
+     * 1 dòng của danh bạ bác sĩ cho quản trị viên.
+     *
+     * @param soCaSapToi số ca còn hoạt động chưa bắt đầu. Bác sĩ đã ngừng công tác mà còn ca, hoặc tài khoản chưa bị vô
+     *        hiệu hoá, là ngừng công tác chưa xong
+     */
+    public BacSiQuanTriResponse toDongQuanTri(BacSi bacSi, long soLuotDaKham, long soCaSapToi) {
         TaiKhoan taiKhoan = bacSi.getTaiKhoan();
+        boolean ngungCongTacChuaXong = bacSi.getTrangThai() == TrangThaiBacSi.NGUNG_CONG_TAC
+                && (taiKhoan.getTrangThai() != TrangThaiTaiKhoan.VO_HIEU_HOA || soCaSapToi > 0);
         return new BacSiQuanTriResponse(bacSi.getId(), maBacSi(bacSi.getId()), taiKhoan.getHoTen(), taiKhoan.getEmail(),
                 taiKhoan.getSoDienThoai(), taiKhoan.getAnhDaiDien(), bacSi.getHocVi(), bacSi.getSoGiayPhep(),
                 bacSi.getChuyenKhoa().getId(), bacSi.getChuyenKhoa().ten(NgonNgu.hienTai()), soLuotDaKham,
-                bacSi.getTrangThai(), taiKhoan.getTrangThai(), taiKhoan.isPhaiDoiMatKhau());
+                bacSi.getTrangThai(), taiKhoan.getTrangThai(), taiKhoan.isPhaiDoiMatKhau(), soCaSapToi,
+                ngungCongTacChuaXong);
     }
 
     /** Mã hiển thị của bác sĩ (BS0007), xem {@link MaBacSi}. */
@@ -121,9 +133,14 @@ public class BacSiMapper {
         bacSi.setQuaTrinhCongTacEn(gopDong(request.quaTrinhCongTacEn()));
         bacSi.setLinhVucKhamChua(gopDong(request.linhVucKhamChua()));
         bacSi.setLinhVucKhamChuaEn(gopDong(request.linhVucKhamChuaEn()));
+        bacSi.setChungChi(gopDong(request.chungChi()));
+        bacSi.setChungChiEn(gopDong(request.chungChiEn()));
     }
 
-    /** Bác sĩ tự sửa: chỉ ghi đè phần của bác sĩ (B7), mục khác giữ nguyên. Không đổi phiên bản hồ sơ. */
+    /**
+     * Bác sĩ tự sửa: chỉ ghi đè phần của bác sĩ (B7), mục khác giữ nguyên. Không đổi phiên bản hồ sơ.
+     * Giấy phép hành nghề và chứng chỉ là thông tin đã thẩm định: chỉ quản trị viên sửa, không có ở bản này.
+     */
     public void capNhatHoSoCuaToi(BacSi bacSi, CapNhatHoSoCuaToiRequest request) {
         ganPhanBacSiTuSua(bacSi, request.gioiThieuNgan(), request.gioiThieuNganEn(), request.tieuSu(),
                 request.tieuSuEn(), request.ngonNguKham(), request.giaiThuong(), request.giaiThuongEn(),
