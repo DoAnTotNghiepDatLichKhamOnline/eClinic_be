@@ -183,7 +183,7 @@
                 <section>
                     <h2>${t('Mở hồ sơ bệnh nhân theo id', 'Open a patient profile by id')}</h2>
                     <form id="form-mo-ho-so-qt" class="hai-cot">
-                        <div><label>${t('Id hồ sơ (idHoSoBenhNhan của lịch hẹn, xem ở Quản lý lịch làm việc)', 'Profile id (idHoSoBenhNhan of the appointment, see Schedule Management)')}</label><input name="id" type="number" min="1" required></div>
+                        <div><label>${t('Id hồ sơ (idHoSoBenhNhan của lịch hẹn, xem ở Quản lý lịch làm việc)', 'Profile id (idHoSoBenhNhan of the appointment, see Work Schedule Management)')}</label><input name="id" type="number" min="1" required></div>
                         <button class="phu">${t('Mở hồ sơ', 'Open profile')}</button>
                     </form>
                 </section>

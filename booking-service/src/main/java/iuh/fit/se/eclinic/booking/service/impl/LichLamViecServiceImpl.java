@@ -96,14 +96,15 @@ public class LichLamViecServiceImpl implements LichLamViecService {
         KhoangNgay.kiemTra(tuNgay, denNgay);
         // Bác sĩ lấy từ tài khoản đang đăng nhập, không nhận id bác sĩ từ request
         BacSi bacSi = taiKhoanService.layBacSiDangHoatDong(idTaiKhoan);
-        return kemSoLuot(lichLamViecRepository.timTrongKhoang(tuNgay, denNgay, null, bacSi.getId(), null));
+        return kemSoLuot(lichLamViecRepository.timTrongKhoang(tuNgay, denNgay, null, bacSi.getId(), null), false);
     }
 
     @Override
     public List<CaLamViecResponse> lichToanVien(LocalDate tuNgay, LocalDate denNgay, Long idChuyenKhoa, Long idBacSi,
             Long idPhongKham) {
         KhoangNgay.kiemTra(tuNgay, denNgay);
-        return kemSoLuot(lichLamViecRepository.timTrongKhoang(tuNgay, denNgay, idChuyenKhoa, idBacSi, idPhongKham));
+        return kemSoLuot(lichLamViecRepository.timTrongKhoang(tuNgay, denNgay, idChuyenKhoa, idBacSi, idPhongKham),
+                true);
     }
 
     @Override
@@ -212,15 +213,22 @@ public class LichLamViecServiceImpl implements LichLamViecService {
         return lichSuCaMapper.toResponses(lichSuCaLamViecRepository.timTheoCa(idLichLamViec));
     }
 
-    /** Gắn số lượt khám cho từng ca bằng 1 câu query đếm cho mọi ca. */
-    private List<CaLamViecResponse> kemSoLuot(List<LichLamViec> cacCa) {
+    /**
+     * Gắn số lượt khám cho từng ca bằng 1 câu query đếm cho mọi ca.
+     *
+     * @param kemEmail true chỉ cho lịch toàn viện của quản trị viên: kèm email đăng nhập của bác sĩ
+     */
+    private List<CaLamViecResponse> kemSoLuot(List<LichLamViec> cacCa, boolean kemEmail) {
         if (cacCa.isEmpty()) {
             return List.of();
         }
         Map<Long, SoLuotCuaCa> soLuotTheoCa = lichLamViecRepository
                 .demLuotTheoCa(cacCa.stream().map(LichLamViec::getId).toList()).stream()
                 .collect(Collectors.toMap(SoLuotCuaCa::getIdLichLamViec, Function.identity()));
-        return cacCa.stream().map(ca -> lichLamViecMapper.toResponse(ca, soLuotTheoCa.get(ca.getId()))).toList();
+        return cacCa.stream()
+                .map(ca -> kemEmail ? lichLamViecMapper.toQuanTriResponse(ca, soLuotTheoCa.get(ca.getId()))
+                        : lichLamViecMapper.toResponse(ca, soLuotTheoCa.get(ca.getId())))
+                .toList();
     }
 
 }

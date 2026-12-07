@@ -42,8 +42,12 @@ public interface YeuCauDoiLichService {
 
     // ----- Quản trị viên -----
 
-    /** Yêu cầu của mọi bác sĩ cho quản trị viên, gửi sớm nhất trước; {@code trangThai} null = mọi trạng thái. */
-    TrangDuLieu<YeuCauDoiLichResponse> danhSach(TrangThaiYeuCau trangThai, int trang, int kichThuoc);
+    /**
+     * Yêu cầu của mọi bác sĩ cho quản trị viên, gửi sớm nhất trước; {@code trangThai} null = mọi trạng thái. Với trạng
+     * thái đang chờ, {@code quaHan} false chỉ lấy yêu cầu còn duyệt được, true chỉ lấy yêu cầu quá hạn duyệt (ca đã bắt
+     * đầu); trạng thái khác bỏ qua {@code quaHan}. Mỗi dòng kèm cờ {@code quaHanDuyet}.
+     */
+    TrangDuLieu<YeuCauDoiLichResponse> danhSach(TrangThaiYeuCau trangThai, boolean quaHan, int trang, int kichThuoc);
 
     /** Duyệt: XIN_NGHI hủy ca, DOI_CA đổi phòng hoặc xếp ca mới, NHUONG_CA chuyển ca sang bác sĩ nhận. */
     YeuCauDoiLichResponse duyet(Long idTaiKhoanQuanTri, Long idYeuCau, String ghiChu);

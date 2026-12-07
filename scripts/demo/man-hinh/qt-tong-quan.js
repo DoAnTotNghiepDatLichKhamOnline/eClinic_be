@@ -18,7 +18,7 @@
             const tinhLuc = ghiChu('');
             const loiTat = the('section');
             loiTat.append(the('h2', t('Các màn hình quản trị', 'Admin screens')), ...[
-                [t('Quản lý lịch làm việc', 'Schedule Management'), '/admin/schedule-management'], [t('Danh mục y tế', 'Medical Catalog'), '/admin/medical-catalog'],
+                [t('Quản lý lịch làm việc', 'Work Schedule Management'), '/admin/schedule-management'], [t('Danh mục y tế', 'Medical Catalog'), '/admin/medical-catalog'],
                 [t('Quản lý bác sĩ', 'Doctor Management'), '/admin/doctors'], [t('Quản lý bệnh nhân', 'Patient Management'), '/admin/patients'],
                 [t('Tài khoản', 'Accounts'), '/admin/accounts'],
                 [t('Lịch hẹn toàn viện', 'All Appointments'), '/admin/appointments'], [t('Đặt lịch qua tổng đài', 'Hotline Booking'), '/admin/hotline-booking'],

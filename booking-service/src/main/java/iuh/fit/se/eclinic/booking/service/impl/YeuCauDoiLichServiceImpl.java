@@ -350,8 +350,13 @@ public class YeuCauDoiLichServiceImpl implements YeuCauDoiLichService {
 
     @Override
     @Transactional(readOnly = true)
-    public TrangDuLieu<YeuCauDoiLichResponse> danhSach(TrangThaiYeuCau trangThai, int trang, int kichThuoc) {
-        return toTrang(yeuCauDoiLichRepository.timTatCa(trangThai, PageRequest.of(trang, kichThuoc)));
+    public TrangDuLieu<YeuCauDoiLichResponse> danhSach(TrangThaiYeuCau trangThai, boolean quaHan, int trang,
+            int kichThuoc) {
+        // Quá hạn duyệt chỉ có nghĩa với yêu cầu còn chờ; trạng thái khác (hoặc mọi trạng thái) thì không lọc
+        Boolean locQuaHan = trangThai != null && TrangThaiYeuCau.DANG_CHO.contains(trangThai) ? quaHan : null;
+        LocalDateTime bayGio = LocalDateTime.now();
+        return toTrang(yeuCauDoiLichRepository.timTatCa(trangThai, locQuaHan, bayGio.toLocalDate(),
+                bayGio.toLocalTime(), PageRequest.of(trang, kichThuoc)));
     }
 
     @Override
@@ -364,6 +369,10 @@ public class YeuCauDoiLichServiceImpl implements YeuCauDoiLichService {
         // Khoá ca trước, yêu cầu sau. Yêu cầu đã xử lý thì báo YEU_CAU_DA_XU_LY chứ không báo lỗi của ca
         LichLamViec ca = lichLamViecRepository.findByIdForUpdate(idCa).orElseThrow(YeuCauDoiLichServiceImpl::khongTimThay);
         YeuCauDoiLich yeuCau = khoaYeuCauChoDuyet(idYeuCau);
+        // Trước mọi thay đổi và thông báo: ca / ca mong muốn đã bắt đầu thì chỉ còn từ chối được
+        if (quaHanDuyet(yeuCau, LocalDateTime.now())) {
+            throw new LoiNghiepVu(MaLoi.YEU_CAU_QUA_HAN_DUYET);
+        }
         quanLyCaService.khoaCaConSuaDuoc(idCa);
 
         NguonThayDoi nguon = NguonThayDoi.duyetYeuCau(idYeuCau);
@@ -426,11 +435,10 @@ public class YeuCauDoiLichServiceImpl implements YeuCauDoiLichService {
             if (yeuCau.getTrangThai() != TrangThaiYeuCau.CHO_DUYET) {
                 continue;
             }
-            // Không gọi khoaCaConSuaDuoc (ném lỗi): ca đã bắt đầu thì bỏ qua, các ca khác vẫn được duyệt
-            if (ca.getTrangThai() != TrangThaiLichLamViec.HOAT_DONG
-                    || !ca.getNgayLamViec().atTime(ca.getGioBatDau()).isAfter(bayGio)) {
+            // Không ném lỗi: yêu cầu quá hạn duyệt (ca đã bắt đầu) thì bỏ qua, các ca khác vẫn được duyệt
+            if (quaHanDuyet(yeuCau, bayGio)) {
                 boQua.add(new KetQuaXuLyNhomResponse.BoQua(yeuCau.getId(), messageSource.getMessage(
-                        MaLoi.CA_KHONG_SUA_DUOC.khoa(), null, NgonNgu.hienTai().locale())));
+                        MaLoi.YEU_CAU_QUA_HAN_DUYET.khoa(), null, NgonNgu.hienTai().locale())));
                 continue;
             }
             quanLyCaService.huyCaDaKhoa(ca, quanTri, LyDoHuyCa.BAC_SI_NGHI_CA,
@@ -439,7 +447,7 @@ public class YeuCauDoiLichServiceImpl implements YeuCauDoiLichService {
             daXuLy.add(yeuCau);
         }
         if (daXuLy.isEmpty()) {
-            throw new LoiNghiepVu(boQua.isEmpty() ? MaLoi.YEU_CAU_DA_XU_LY : MaLoi.CA_KHONG_SUA_DUOC);
+            throw new LoiNghiepVu(boQua.isEmpty() ? MaLoi.YEU_CAU_DA_XU_LY : MaLoi.YEU_CAU_QUA_HAN_DUYET);
         }
         return ketThucNhom(daXuLy, boQua, quanTri, maNhom);
     }
@@ -518,6 +526,22 @@ public class YeuCauDoiLichServiceImpl implements YeuCauDoiLichService {
         return yeuCau;
     }
 
+    /**
+     * Quá hạn duyệt: ca không còn hoạt động hoặc đã bắt đầu, hoặc đổi ca có ca mong muốn đã bắt đầu. Duyệt lúc đó chắc chắn
+     * thất bại, nên chỉ còn từ chối. Cùng điều kiện với {@link YeuCauDoiLichRepository#QUA_HAN}; không xét trạng thái
+     * của yêu cầu.
+     */
+    private static boolean quaHanDuyet(YeuCauDoiLich yeuCau, LocalDateTime bayGio) {
+        LichLamViec ca = yeuCau.getLichLamViec();
+        if (ca.getTrangThai() != TrangThaiLichLamViec.HOAT_DONG
+                || !ca.getNgayLamViec().atTime(ca.getGioBatDau()).isAfter(bayGio)) {
+            return true;
+        }
+        return yeuCau.getLoaiYeuCau() == LoaiYeuCauDoiLich.DOI_CA && yeuCau.getNgayMongMuon() != null
+                && yeuCau.getGioBatDauMongMuon() != null
+                && !yeuCau.getNgayMongMuon().atTime(yeuCau.getGioBatDauMongMuon()).isAfter(bayGio);
+    }
+
     /** Đóng yêu cầu, không báo ai: nơi gọi báo (từng yêu cầu, hoặc 1 lần cho cả nhóm). */
     private static void dong(YeuCauDoiLich yeuCau, TrangThaiYeuCau trangThai, QuanTriVien quanTri, String ghiChu) {
         yeuCau.setTrangThai(trangThai);
@@ -537,12 +561,14 @@ public class YeuCauDoiLichServiceImpl implements YeuCauDoiLichService {
     private List<YeuCauDoiLichResponse> toResponses(List<YeuCauDoiLich> cacYeuCau) {
         yeuCauDoiLichRepository.flush();
         Map<Long, SoLuotCuaCa> soLuot = soLuotTheoCa(cacYeuCau);
-        return cacYeuCau.stream().map(yeuCau -> toResponse(yeuCau, soLuot)).toList();
+        LocalDateTime bayGio = LocalDateTime.now();
+        return cacYeuCau.stream().map(yeuCau -> toResponse(yeuCau, soLuot, bayGio)).toList();
     }
 
     private TrangDuLieu<YeuCauDoiLichResponse> toTrang(Page<YeuCauDoiLich> trang) {
         Map<Long, SoLuotCuaCa> soLuot = soLuotTheoCa(trang.getContent());
-        return TrangDuLieu.tu(trang.map(yeuCau -> toResponse(yeuCau, soLuot)));
+        LocalDateTime bayGio = LocalDateTime.now();
+        return TrangDuLieu.tu(trang.map(yeuCau -> toResponse(yeuCau, soLuot, bayGio)));
     }
 
     private Map<Long, SoLuotCuaCa> soLuotTheoCa(List<YeuCauDoiLich> cacYeuCau) {
@@ -554,7 +580,8 @@ public class YeuCauDoiLichServiceImpl implements YeuCauDoiLichService {
                 .stream().collect(Collectors.toMap(SoLuotCuaCa::getIdLichLamViec, Function.identity()));
     }
 
-    private YeuCauDoiLichResponse toResponse(YeuCauDoiLich yeuCau, Map<Long, SoLuotCuaCa> soLuot) {
+    private YeuCauDoiLichResponse toResponse(YeuCauDoiLich yeuCau, Map<Long, SoLuotCuaCa> soLuot,
+            LocalDateTime bayGio) {
         LichLamViec ca = yeuCau.getLichLamViec();
         CaLamViecResponse caResponse = lichLamViecMapper.toResponse(ca, soLuot.get(ca.getId()));
         return new YeuCauDoiLichResponse(yeuCau.getId(), yeuCau.getLoaiYeuCau(), yeuCau.getTrangThai(),
@@ -565,7 +592,8 @@ public class YeuCauDoiLichServiceImpl implements YeuCauDoiLichService {
                 yeuCau.getBacSiNhan() == null ? null : caKhamMapper.toBacSiTomTat(yeuCau.getBacSiNhan()),
                 yeuCau.getGhiChuBacSiNhan(), yeuCau.getNgayBacSiNhanPhanHoi(), yeuCau.getMaNhom(),
                 VanBanHeThong.doc(yeuCau.getGhiChuXuLy(), messageSource, NgonNgu.hienTai()), yeuCau.getNgayGui(),
-                yeuCau.getNgayXuLy());
+                yeuCau.getNgayXuLy(),
+                TrangThaiYeuCau.DANG_CHO.contains(yeuCau.getTrangThai()) && quaHanDuyet(yeuCau, bayGio));
     }
 
 }
