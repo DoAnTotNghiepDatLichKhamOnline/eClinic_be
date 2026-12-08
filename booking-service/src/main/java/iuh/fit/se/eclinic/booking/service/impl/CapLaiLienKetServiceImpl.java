@@ -4,6 +4,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
@@ -14,6 +18,7 @@ import iuh.fit.se.eclinic.booking.dto.request.CapLaiLienKetRequest;
 import iuh.fit.se.eclinic.booking.dto.request.KhachCapLaiLienKetRequest;
 import iuh.fit.se.eclinic.booking.dto.request.TraCuuPhieuKhamRequest;
 import iuh.fit.se.eclinic.booking.dto.response.CapLaiLienKetResponse;
+import iuh.fit.se.eclinic.booking.dto.response.GuiLaiLienKetResponse;
 import iuh.fit.se.eclinic.booking.dto.response.LichHenTrongCaResponse;
 import iuh.fit.se.eclinic.booking.dto.response.TraCuuPhieuKhamResponse;
 import iuh.fit.se.eclinic.booking.mapper.LichHenMapper;
@@ -29,6 +34,7 @@ import iuh.fit.se.eclinic.booking.service.QuanLyCaService;
 import iuh.fit.se.eclinic.booking.service.TaiKhoanService;
 import iuh.fit.se.eclinic.booking.service.ThongBaoLichHenService;
 import iuh.fit.se.eclinic.booking.util.CheThongTin;
+import iuh.fit.se.eclinic.booking.util.LienHeLichHen;
 import iuh.fit.se.eclinic.common.config.SoKhamProperties;
 import iuh.fit.se.eclinic.common.entity.booking.LichHen;
 import iuh.fit.se.eclinic.common.entity.catalog.BacSi;
@@ -49,6 +55,7 @@ public class CapLaiLienKetServiceImpl implements CapLaiLienKetService {
 
     private static final int SO_LICH_HEN_TOI_DA = 50;
     private static final int SO_KY_TU_DOI_CHIEU = 4;
+    private static final Pattern DANG_MA_PHIEU_KHAM = Pattern.compile("[A-Za-z0-9_-]{43}");
 
     private final LichHenRepository lichHenRepository;
     private final SoDienThoaiHoSoRepository soDienThoaiHoSoRepository;
@@ -82,7 +89,13 @@ public class CapLaiLienKetServiceImpl implements CapLaiLienKetService {
 
     @Override
     public void khach(KhachCapLaiLienKetRequest request, String diaChiIp) {
-        String maTraCuu = request.maTraCuu().trim().toUpperCase(Locale.ROOT);
+        String soDienThoai = request.soDienThoai().trim();
+        String maTraCuu = rongThanhNull(request.maTraCuu());
+        if (maTraCuu == null) {
+            khachTheoSoDienThoai(soDienThoai, diaChiIp);
+            return;
+        }
+        maTraCuu = maTraCuu.toUpperCase(Locale.ROOT);
         gioiHanCapLaiLienKetService.ghiNhan(maTraCuu, diaChiIp);
         LichHen lichHen = lichHenRepository.timTheoMaTraCuu(maTraCuu).orElse(null);
         if (lichHen == null) {
@@ -90,18 +103,60 @@ public class CapLaiLienKetServiceImpl implements CapLaiLienKetService {
             return;
         }
         LichHen hienHanh = hienHanh(lichHen);
-        if (!soDienThoaiKhop(hienHanh, request.soDienThoai().trim())) {
+        if (!soDienThoaiKhop(hienHanh, soDienThoai)) {
             log.info("Khách xin cấp lại liên kết lịch hẹn id={}: SĐT không khớp", hienHanh.getId());
             return;
         }
-        String email = thongBaoLichHenService.emailCapLaiLienKet(hienHanh, lienKetSoKham(hienHanh));
-        if (email == null) {
-            log.info("Khách xin cấp lại liên kết lịch hẹn id={}: lịch hẹn không có email", hienHanh.getId());
+        guiLai(hienHanh);
+    }
+
+    /**
+     * Khách quên cả mã tra cứu: gửi lại phiếu khám của lịch hẹn đặt gần nhất có SĐT này (cùng SĐT mà 4 số cuối đối chiếu).
+     * Link chỉ đi tới SĐT / email đã lưu của lịch hẹn, nên người nhập SĐT của người khác không xem được gì.
+     */
+    private void khachTheoSoDienThoai(String soDienThoai, String diaChiIp) {
+        gioiHanCapLaiLienKetService.ghiNhanTheoSoDienThoai(soDienThoai, diaChiIp);
+        LichHen moiNhat = lichHenRepository.timMoiNhatTheoSoDienThoai(soDienThoai, Limit.of(1)).stream()
+                .findFirst().orElse(null);
+        if (moiNhat == null) {
+            log.info("Khách xin cấp lại liên kết không kèm mã tra cứu: không có lịch hẹn nào của SĐT này");
             return;
         }
+        guiLai(hienHanh(moiNhat));
+    }
+
+    @Override
+    public GuiLaiLienKetResponse khachTheoPhieu(String maPhieuKham, String diaChiIp) {
+        // Mã sai dạng thì khỏi tra DB, như PhieuKhamServiceImpl / HuyDoiLichServiceImpl
+        if (maPhieuKham == null || !DANG_MA_PHIEU_KHAM.matcher(maPhieuKham).matches()) {
+            throw khongTimThay();
+        }
+        LichHen lichHen = lichHenRepository.timTheoMaPhieuKham(maPhieuKham)
+                // Collation của cột không phân biệt hoa thường; mã phải khớp từng ký tự
+                .filter(timThay -> timThay.getMaTokenPhieuKham().equals(maPhieuKham))
+                .orElseThrow(CapLaiLienKetServiceImpl::khongTimThay);
+        gioiHanCapLaiLienKetService.ghiNhan(lichHen.getMaTraCuu(), diaChiIp);
+        return guiLai(hienHanh(lichHen));
+    }
+
+    /** Gửi lại link phiếu khám qua email và SMS (kênh nào có thì gửi), ghi lịch sử; trả nơi đã gửi (đã che). */
+    private GuiLaiLienKetResponse guiLai(LichHen hienHanh) {
+        String email = thongBaoLichHenService.emailCapLaiLienKet(hienHanh, lienKetSoKham(hienHanh));
+        String soDienThoai = LienHeLichHen.soDienThoai(hienHanh);
+        String coSoDienThoai = soDienThoai == null || soDienThoai.isBlank() ? null : soDienThoai;
+        GuiLaiLienKetResponse ketQua = new GuiLaiLienKetResponse(CheThongTin.soDienThoai(coSoDienThoai),
+                CheThongTin.email(email));
+        if (ketQua.soDienThoaiDaGui() == null && ketQua.emailDaGui() == null) {
+            log.info("Khách xin cấp lại liên kết lịch hẹn id={}: lịch hẹn không có SĐT lẫn email", hienHanh.getId());
+            return ketQua;
+        }
+        String noiNhan = Stream.of(ketQua.soDienThoaiDaGui(), ketQua.emailDaGui())
+                .filter(Objects::nonNull).collect(Collectors.joining(", "));
         lichSuLichHenService.ghi(hienHanh, SuKienLichHen.CAP_LAI_LIEN_KET, NguoiThucHien.KHACH,
-                VanBanHeThong.ghi("heThong.capLaiQuaEmail", CheThongTin.email(email)), null);
-        log.info("Khách xin cấp lại liên kết lịch hẹn id={}: đã ghi email", hienHanh.getId());
+                VanBanHeThong.ghi("heThong.capLaiTuDong", noiNhan), null);
+        log.info("Khách xin cấp lại liên kết lịch hẹn id={}: đã xếp SMS={} email={}", hienHanh.getId(),
+                ketQua.soDienThoaiDaGui() != null, ketQua.emailDaGui() != null);
+        return ketQua;
     }
 
     @Override
@@ -217,15 +272,8 @@ public class CapLaiLienKetServiceImpl implements CapLaiLienKetService {
      * SĐT liên hệ của lịch hẹn, rồi SĐT người giám hộ, rồi SĐT hồ sơ bệnh nhân. Email lịch hẹn
      * ({@link ThongBaoLichHenServiceImpl}) in đúng SĐT này để khách biết 4 số cuối dùng tra cứu phiếu khám.
      */
-    static String soDienThoaiDoiChieu(LichHen lichHen) {
-        String daLuu = lichHen.getSoDienThoaiLienHe();
-        if (daLuu == null && lichHen.getNguoiGiamHo() != null) {
-            daLuu = lichHen.getNguoiGiamHo().getSoDienThoai();
-        }
-        if (daLuu == null) {
-            daLuu = lichHen.getHoSoBenhNhan().getSoDienThoai();
-        }
-        return daLuu;
+    private static String soDienThoaiDoiChieu(LichHen lichHen) {
+        return LienHeLichHen.soDienThoai(lichHen);
     }
 
     private static boolean bang(String daLuu, String daNhap) {

@@ -13,6 +13,7 @@ import iuh.fit.se.eclinic.booking.config.PhieuKhamProperties;
 import iuh.fit.se.eclinic.booking.repository.SuKienThongBaoRepository;
 import iuh.fit.se.eclinic.booking.service.LichIcsService;
 import iuh.fit.se.eclinic.booking.service.ThongBaoLichHenService;
+import iuh.fit.se.eclinic.booking.util.LienHeLichHen;
 import iuh.fit.se.eclinic.common.entity.booking.LichHen;
 import iuh.fit.se.eclinic.common.entity.booking.SuKienThongBao;
 import iuh.fit.se.eclinic.common.entity.catalog.PhongKham;
@@ -37,7 +38,7 @@ public class ThongBaoLichHenServiceImpl implements ThongBaoLichHenService {
 
     /** Email kèm tệp lịch .ics: các email tạo / đổi / hủy sự kiện trong lịch của bệnh nhân. */
     private static final Set<String> MAU_KEM_LICH = Set.of("email.datLich", "email.doiLich", "email.doiBacSi",
-            "email.canDoiLich", "email.bacSiHuy", "email.quanTriHuy");
+            "email.canDoiLich", "email.bacSiHuy", "email.quanTriHuy", "email.benhNhanHuy");
 
     @Override
     public void lichHenMoi(LichHen lichHen) {
@@ -86,6 +87,8 @@ public class ThongBaoLichHenServiceImpl implements ThongBaoLichHenService {
     public void benhNhanDaHuy(LichHen lichHen) {
         ThamSoThongBao thamSo = ThamSoThongBao.tao().chu(tenBenhNhan(lichHen)).gioNgay(gioKham(lichHen))
                 .chu(lichHen.getMaTraCuu());
+        // Hủy bằng link phiếu khám không còn hỏi SĐT: email / SMS xác nhận để chủ lịch biết ngay nếu không phải họ hủy
+        ghiEmail(lichHen, "email.benhNhanHuy");
         if (lichHen.getLyDoHuy() == null) {
             ghi(LoaiThongBao.LICH_HEN_DA_HUY, taiKhoanBacSi(lichHen), lichHen, "thongBao.benhNhanDaHuy", thamSo);
             return;
@@ -201,7 +204,7 @@ public class ThongBaoLichHenServiceImpl implements ThongBaoLichHenService {
     }
 
     private void ghiSms(LichHen lichHen, String khoaMau, String thamSo) {
-        String soDienThoai = CapLaiLienKetServiceImpl.soDienThoaiDoiChieu(lichHen);
+        String soDienThoai = LienHeLichHen.soDienThoai(lichHen);
         if (soDienThoai == null || soDienThoai.isBlank()) return;
         TaiKhoan taiKhoanDat = lichHen.getTaiKhoanDat();
         NgonNgu ngonNgu = taiKhoanDat != null ? taiKhoanDat.getNgonNgu() : lichHen.getNgonNgu();
@@ -228,21 +231,20 @@ public class ThongBaoLichHenServiceImpl implements ThongBaoLichHenService {
     }
 
     /**
-     * 2 tham số cuối: SĐT đặt lịch (đúng SĐT mà tra cứu phiếu khám bằng 4 số cuối đối chiếu) và link trang tra cứu.
-     * Email xếp hàng trước khi có 2 tham số này vẫn soạn được, chỉ không có dòng SĐT.
+     * 3 tham số cuối: SĐT đặt lịch (đúng SĐT mà tra cứu phiếu khám bằng 4 số cuối đối chiếu), link trang tra cứu và
+     * email nhận thông báo (rỗng khi không có). Email xếp hàng trước khi có các tham số này vẫn soạn được, chỉ thiếu dòng
+     * SĐT / email.
      */
     private ThamSoThongBao themSoDienThoai(ThamSoThongBao thamSo, LichHen lichHen) {
-        return thamSo.chu(CapLaiLienKetServiceImpl.soDienThoaiDoiChieu(lichHen))
-                .chu(phieuKhamProperties.lienKetTraCuu());
+        return thamSo.chu(LienHeLichHen.soDienThoai(lichHen))
+                .chu(phieuKhamProperties.lienKetTraCuu())
+                .chu(LienHeLichHen.email(lichHen));
     }
 
     /** Dòng email chờ gửi cho người đặt lịch hẹn này, đã có địa chỉ và ngôn ngữ, chưa có mẫu. */
     private static SuKienThongBao emailCho(LichHen lichHen) {
         TaiKhoan taiKhoanDat = lichHen.getTaiKhoanDat();
-        String emailNhan = lichHen.getEmailLienHe();
-        if (emailNhan == null && taiKhoanDat != null) {
-            emailNhan = taiKhoanDat.getEmail();
-        }
+        String emailNhan = LienHeLichHen.email(lichHen);
         if (emailNhan == null) {
             return null;
         }

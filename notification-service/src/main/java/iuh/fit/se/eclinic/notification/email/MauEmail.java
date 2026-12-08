@@ -30,10 +30,13 @@ public class MauEmail {
     /** email.nhacLichChoXacNhan giữ cho email đã xếp hàng từ trước (không còn lịch hẹn chờ xác nhận). */
     private static final Set<String> CAC_MAU = Set.of("email.datLich", "email.doiLich", "email.nhacLich",
             "email.nhacLichChoXacNhan", "email.bacSiHuy", "email.doiBacSi", "email.canDoiLich",
-            "email.quanTriHuy");
+            "email.quanTriHuy", "email.benhNhanHuy");
     /** 7 tham số gốc; mẫu cấp lại liên kết thêm link sổ khám ở vị trí 7. */
     private static final int SO_THAM_SO = 7;
-    /** 2 tham số thêm ở cuối: SĐT đặt lịch, link trang tra cứu. Email xếp hàng trước đó không có, vẫn soạn được. */
+    /**
+     * 2 tham số thêm ở cuối: SĐT đặt lịch, link trang tra cứu; sau đó có thể thêm 1 tham số email nhận thông báo. Email
+     * xếp hàng trước đó không có, vẫn soạn được.
+     */
     private static final int SO_THAM_SO_SO_DIEN_THOAI = 2;
     private static final Pattern SO_DIEN_THOAI_10_SO = Pattern.compile("0\\d{9}");
     private static final String MAU_CAP_LAI = "email.capLaiLienKet";
@@ -65,16 +68,19 @@ public class MauEmail {
         }
         String[] thamSo = soanThongBao.thamSo(thamSoJson, ngonNgu);
         int soThamSoGoc = capLai ? SO_THAM_SO + 1 : SO_THAM_SO;
-        boolean coSoDienThoai = thamSo.length == soThamSoGoc + SO_THAM_SO_SO_DIEN_THOAI;
+        boolean coEmail = thamSo.length == soThamSoGoc + SO_THAM_SO_SO_DIEN_THOAI + 1;
+        boolean coSoDienThoai = coEmail || thamSo.length == soThamSoGoc + SO_THAM_SO_SO_DIEN_THOAI;
         if (!coSoDienThoai && thamSo.length != soThamSoGoc) {
-            throw new IllegalArgumentException("Mẫu email cần " + soThamSoGoc + " hoặc "
-                    + (soThamSoGoc + SO_THAM_SO_SO_DIEN_THOAI) + " tham số");
+            throw new IllegalArgumentException("Mẫu email cần " + soThamSoGoc + ", "
+                    + (soThamSoGoc + SO_THAM_SO_SO_DIEN_THOAI) + " hoặc "
+                    + (soThamSoGoc + SO_THAM_SO_SO_DIEN_THOAI + 1) + " tham số");
         }
         Locale locale = ngonNgu.locale();
         String maTraCuu = thamSo[5];
         String lienKet = thamSo[6];
         String soDienThoai = coSoDienThoai ? thamSo[soThamSoGoc].trim() : "";
         String lienKetTraCuu = coSoDienThoai ? thamSo[soThamSoGoc + 1] : "";
+        String email = coEmail ? thamSo[soThamSoGoc + SO_THAM_SO_SO_DIEN_THOAI].trim() : "";
         KhungEmail khung = new KhungEmail((khoa, giaTri) -> messageSource.getMessage(khoa, giaTri, khoa, locale), null)
                 .doan(khoaMau + ".moDau")
                 .dong("email.lichHen.benhNhan", thamSo[0])
@@ -88,9 +94,12 @@ public class MauEmail {
         khung.dong("email.lichHen.maTraCuu", maTraCuu);
         if (!soDienThoai.isEmpty()) {
             khung.dong("email.lichHen.soDienThoai", dinhDangSoDienThoai(soDienThoai));
-            if (!lienKetTraCuu.isBlank()) {
-                khung.doan("email.lichHen.goiYTraCuu", lienKetTraCuu);
-            }
+        }
+        if (!email.isEmpty()) {
+            khung.dong("email.lichHen.email", email);
+        }
+        if (!soDienThoai.isEmpty() && !lienKetTraCuu.isBlank()) {
+            khung.doan("email.lichHen.goiYTraCuu", lienKetTraCuu);
         }
         khung.nut("email.lichHen.nut", lienKet);
         String lienKetSoKham = capLai ? thamSo[SO_THAM_SO] : "";

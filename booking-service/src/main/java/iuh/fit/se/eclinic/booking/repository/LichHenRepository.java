@@ -362,6 +362,17 @@ public interface LichHenRepository extends JpaRepository<LichHen, Long> {
 
     boolean existsByMaTraCuu(String maTraCuu);
 
+    /**
+     * Lịch hẹn đặt gần nhất trước, có SĐT đối chiếu bằng {@code soDienThoai}: SĐT liên hệ của lịch, rồi SĐT người giám hộ,
+     * rồi SĐT hồ sơ (cùng thứ tự với LienHeLichHen#soDienThoai). Cho khách quên mã tra cứu xin gửi lại link.
+     */
+    @Query(LICH_HEN_KEM_CHI_TIET + """
+            left join l.nguoiGiamHo g
+            where coalesce(l.soDienThoaiLienHe, g.soDienThoai, l.hoSoBenhNhan.soDienThoai) = :soDienThoai
+            order by l.ngayTao desc, l.id desc
+            """)
+    List<LichHen> timMoiNhatTheoSoDienThoai(String soDienThoai, Limit limit);
+
     /** Lịch hẹn theo mã tra cứu ngắn, kèm mọi thứ danh sách của bác sĩ / quản trị viên hiển thị. */
     @Query(LICH_HEN_KEM_CHI_TIET + "where l.maTraCuu = :maTraCuu")
     Optional<LichHen> timTheoMaTraCuu(String maTraCuu);

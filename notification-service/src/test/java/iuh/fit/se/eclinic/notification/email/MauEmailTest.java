@@ -112,13 +112,44 @@ class MauEmailTest {
     }
 
     @Test
+    void coEmail_coDongEmailSauSoDienThoai() {
+        String json = thamSoGoc().chu("0912345678").chu(LIEN_KET_TRA_CUU).chu("an@example.com").toJson();
+
+        String html = mauEmail.soan("email.datLich", json, NgonNgu.VI).html();
+
+        assertThat(html).contains("<li>Email nhận thông báo: <b>an@example.com</b></li>");
+        assertThat(html.indexOf("Số điện thoại đặt lịch")).isLessThan(html.indexOf("Email nhận thông báo"));
+        assertThat(html.indexOf("Email nhận thông báo")).isLessThan(html.indexOf(LIEN_KET_TRA_CUU));
+    }
+
+    @Test
+    void capLai_coEmail_tiengAnh() {
+        String json = thamSoGoc().chu(LIEN_KET_SO_KHAM).chu("0987654321").chu(LIEN_KET_TRA_CUU)
+                .chu("an@example.com").toJson();
+
+        String html = mauEmail.soan("email.capLaiLienKet", json, NgonNgu.EN).html();
+
+        assertThat(html).contains("Booking phone: <b>0987 654 321</b>")
+                .contains("Notification email: <b>an@example.com</b>").contains(LIEN_KET_SO_KHAM);
+    }
+
+    @Test
+    void emailRong_boQuaDongEmail() {
+        String json = thamSoGoc().chu("0912345678").chu(LIEN_KET_TRA_CUU).chu("").toJson();
+
+        String html = mauEmail.soan("email.benhNhanHuy", json, NgonNgu.VI).html();
+
+        assertThat(html).contains("Số điện thoại đặt lịch").doesNotContain("Email nhận thông báo");
+    }
+
+    @Test
     void soThamSoKhac_vanBaoLoi() {
         String tamThamSo = thamSoGoc().chu("0912345678").toJson();
-        String muoiThamSo = thamSoGoc().chu("0912345678").chu(LIEN_KET_TRA_CUU).chu("x").toJson();
+        String muoiMotThamSo = thamSoGoc().chu("0912345678").chu(LIEN_KET_TRA_CUU).chu("a@b.c").chu("x").toJson();
 
         assertThatThrownBy(() -> mauEmail.soan("email.datLich", tamThamSo, NgonNgu.VI))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> mauEmail.soan("email.datLich", muoiThamSo, NgonNgu.VI))
+        assertThatThrownBy(() -> mauEmail.soan("email.datLich", muoiMotThamSo, NgonNgu.VI))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> mauEmail.soan("email.capLaiLienKet", thamSoGoc().toJson(), NgonNgu.VI))
                 .isInstanceOf(IllegalArgumentException.class);
