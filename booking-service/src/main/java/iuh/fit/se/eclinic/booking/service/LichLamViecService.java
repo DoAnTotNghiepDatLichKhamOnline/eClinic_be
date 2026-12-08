@@ -41,6 +41,13 @@ public interface LichLamViecService {
     /** Tra 1 lịch hẹn theo mã tra cứu, mã phiếu khám hoặc link phiếu khám quét từ QR. */
     LichHenTrongCaResponse traCuuLichHen(Long idTaiKhoanBacSi, String ma);
 
+    /**
+     * Lịch hẹn của bác sĩ đang đăng nhập với người bệnh của 1 phiếu khám (token 43 ký tự, có thể là lịch của bác sĩ
+     * khác), chọn như khi tra mã người bệnh. Chỉ trả lịch hẹn của chính bác sĩ; mã sai dạng, không có phiếu khám hoặc
+     * không có lịch hẹn của tôi với người bệnh đó đều ném cùng 1 lỗi KHONG_TIM_THAY.
+     */
+    LichHenTrongCaResponse lichHenCuaToiCungBenhNhan(Long idTaiKhoanBacSi, String maPhieuKham);
+
     /** Lịch hẹn (mọi trạng thái) của 1 ca, theo giờ khám, cho quản trị viên. Ném KHONG_TIM_THAY nếu không có ca. */
     List<LichHenTrongCaResponse> lichHenCuaCa(Long idLichLamViec);
 

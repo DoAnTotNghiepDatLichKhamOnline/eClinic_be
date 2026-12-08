@@ -116,7 +116,9 @@ public class BacSiMapper {
     /** Quản trị viên ghi đè mọi trường của hồ sơ giới thiệu ở cả 2 ngôn ngữ (rỗng thành null). */
     public void capNhatHoSo(BacSi bacSi, CapNhatHoSoBacSiRequest request) {
         ganPhanBacSiTuSua(bacSi, request.gioiThieuNgan(), request.gioiThieuNganEn(), request.tieuSu(),
-                request.tieuSuEn(), request.ngonNguKham(), request.giaiThuong(), request.giaiThuongEn(),
+                request.tieuSuEn(), request.ngonNguKham(), request.quaTrinhDaoTao(), request.quaTrinhDaoTaoEn(),
+                request.quaTrinhCongTac(), request.quaTrinhCongTacEn(), request.linhVucKhamChua(),
+                request.linhVucKhamChuaEn(), request.giaiThuong(), request.giaiThuongEn(),
                 request.congTrinhNghienCuu(), request.congTrinhNghienCuuEn());
         bacSi.setHocVi(chuanHoa(request.hocVi()));
         bacSi.setChucVu(chuanHoa(request.chucVu()));
@@ -127,35 +129,41 @@ public class BacSiMapper {
         bacSi.setNoiCapGiayPhepEn(chuanHoa(request.noiCapGiayPhepEn()));
         bacSi.setPhamViHanhNghe(chuanHoa(request.phamViHanhNghe()));
         bacSi.setPhamViHanhNgheEn(chuanHoa(request.phamViHanhNgheEn()));
-        bacSi.setQuaTrinhDaoTao(gopDong(request.quaTrinhDaoTao()));
-        bacSi.setQuaTrinhDaoTaoEn(gopDong(request.quaTrinhDaoTaoEn()));
-        bacSi.setQuaTrinhCongTac(gopDong(request.quaTrinhCongTac()));
-        bacSi.setQuaTrinhCongTacEn(gopDong(request.quaTrinhCongTacEn()));
-        bacSi.setLinhVucKhamChua(gopDong(request.linhVucKhamChua()));
-        bacSi.setLinhVucKhamChuaEn(gopDong(request.linhVucKhamChuaEn()));
         bacSi.setChungChi(gopDong(request.chungChi()));
         bacSi.setChungChiEn(gopDong(request.chungChiEn()));
     }
 
     /**
-     * Bác sĩ tự sửa: chỉ ghi đè phần của bác sĩ (B7), mục khác giữ nguyên. Không đổi phiên bản hồ sơ.
-     * Giấy phép hành nghề và chứng chỉ là thông tin đã thẩm định: chỉ quản trị viên sửa, không có ở bản này.
+     * Bác sĩ tự sửa: chỉ ghi đè phần của bác sĩ (B7) gồm giới thiệu, tiểu sử, ngôn ngữ khám, quá trình đào tạo,
+     * quá trình công tác, lĩnh vực khám chữa, giải thưởng và công trình nghiên cứu; mục khác giữ nguyên.
+     * Không đổi phiên bản hồ sơ. Giấy phép hành nghề, học vị/chức vụ, năm hành nghề và chứng chỉ là thông tin
+     * đã thẩm định: chỉ quản trị viên sửa, không có ở bản này.
      */
     public void capNhatHoSoCuaToi(BacSi bacSi, CapNhatHoSoCuaToiRequest request) {
         ganPhanBacSiTuSua(bacSi, request.gioiThieuNgan(), request.gioiThieuNganEn(), request.tieuSu(),
-                request.tieuSuEn(), request.ngonNguKham(), request.giaiThuong(), request.giaiThuongEn(),
+                request.tieuSuEn(), request.ngonNguKham(), request.quaTrinhDaoTao(), request.quaTrinhDaoTaoEn(),
+                request.quaTrinhCongTac(), request.quaTrinhCongTacEn(), request.linhVucKhamChua(),
+                request.linhVucKhamChuaEn(), request.giaiThuong(), request.giaiThuongEn(),
                 request.congTrinhNghienCuu(), request.congTrinhNghienCuuEn());
     }
 
     /** Các mục bác sĩ tự sửa được; dùng chung cho 2 bản sửa để không lệch nhau. */
     private void ganPhanBacSiTuSua(BacSi bacSi, String gioiThieuNgan, String gioiThieuNganEn, String tieuSu,
-            String tieuSuEn, List<String> ngonNguKham, List<String> giaiThuong, List<String> giaiThuongEn,
+            String tieuSuEn, List<String> ngonNguKham, List<String> quaTrinhDaoTao, List<String> quaTrinhDaoTaoEn,
+            List<String> quaTrinhCongTac, List<String> quaTrinhCongTacEn, List<String> linhVucKhamChua,
+            List<String> linhVucKhamChuaEn, List<String> giaiThuong, List<String> giaiThuongEn,
             List<String> congTrinhNghienCuu, List<String> congTrinhNghienCuuEn) {
         bacSi.setGioiThieuNgan(chuanHoa(gioiThieuNgan));
         bacSi.setGioiThieuNganEn(chuanHoa(gioiThieuNganEn));
         bacSi.setTieuSu(chuanHoa(tieuSu));
         bacSi.setTieuSuEn(chuanHoa(tieuSuEn));
         bacSi.setNgonNguKham(gopNgonNgu(ngonNguKham));
+        bacSi.setQuaTrinhDaoTao(gopDong(quaTrinhDaoTao));
+        bacSi.setQuaTrinhDaoTaoEn(gopDong(quaTrinhDaoTaoEn));
+        bacSi.setQuaTrinhCongTac(gopDong(quaTrinhCongTac));
+        bacSi.setQuaTrinhCongTacEn(gopDong(quaTrinhCongTacEn));
+        bacSi.setLinhVucKhamChua(gopDong(linhVucKhamChua));
+        bacSi.setLinhVucKhamChuaEn(gopDong(linhVucKhamChuaEn));
         bacSi.setGiaiThuong(gopDong(giaiThuong));
         bacSi.setGiaiThuongEn(gopDong(giaiThuongEn));
         bacSi.setCongTrinhNghienCuu(gopDong(congTrinhNghienCuu));

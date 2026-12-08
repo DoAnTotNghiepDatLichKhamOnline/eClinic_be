@@ -39,6 +39,14 @@ public interface LichHenService {
      */
     Optional<LichHen> timTheoMa(String ma, Long idBacSi);
 
+    /**
+     * Lịch hẹn của hồ sơ khi tra bằng mã người bệnh: lịch DA_XAC_NHAN hôm nay có giờ khám gần lúc này nhất, rồi lịch
+     * DA_XAC_NHAN sắp tới sớm nhất, rồi lịch có giờ khám muộn nhất. Lịch DA_XAC_NHAN đọc từ đầu ngày hôm nay, sớm nhất
+     * trước, nên hồ sơ có rất nhiều lịch tương lai vẫn không mất lịch hôm nay. {@code idBacSi} khác null: chỉ lịch hẹn
+     * của bác sĩ này.
+     */
+    Optional<LichHen> chonLichHenCuaHoSo(Long idHoSo, Long idBacSi);
+
     /** Phòng khám đã đối chiếu giấy tờ của bệnh nhân: bỏ đánh dấu "cần đối chiếu" của lịch hẹn. */
     void danhDauDaDoiChieu(Long idLichHen);
 

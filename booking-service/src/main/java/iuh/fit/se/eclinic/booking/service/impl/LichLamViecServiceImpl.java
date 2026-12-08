@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -51,6 +52,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class LichLamViecServiceImpl implements LichLamViecService {
+
+    /** Dạng của mã phiếu khám (TokenNgauNhien.tao()): base64url 43 ký tự; chuỗi khác không chạm tới DB. */
+    private static final Pattern DANG_MA_PHIEU_KHAM = Pattern.compile("[A-Za-z0-9_-]{43}");
 
     private final LichLamViecRepository lichLamViecRepository;
     private final LichHenRepository lichHenRepository;
@@ -161,6 +165,26 @@ public class LichLamViecServiceImpl implements LichLamViecService {
                 .filter(timThay -> idBacSi == null || timThay.getBacSi().getId().equals(idBacSi))
                 .map(timThay -> lichHenMapper.toTrongCaResponse(timThay, idBacSi == null))
                 .orElseThrow(() -> new LoiNghiepVu(MaLoi.KHONG_TIM_THAY, "loi.KHONG_TIM_THAY.lichHenTheoMa"));
+    }
+
+    @Override
+    public LichHenTrongCaResponse lichHenCuaToiCungBenhNhan(Long idTaiKhoanBacSi, String maPhieuKham) {
+        Long idBacSi = taiKhoanService.layBacSiDangHoatDong(idTaiKhoanBacSi).getId();
+        String ma = maPhieuKham == null ? "" : maPhieuKham.trim();
+        if (!DANG_MA_PHIEU_KHAM.matcher(ma).matches()) {
+            throw khongCoLichHenCungBenhNhan();
+        }
+        // Collation của cột không phân biệt hoa thường: token phải khớp từng ký tự
+        return lichHenRepository.timTheoMaPhieuKham(ma)
+                .filter(lichHen -> lichHen.getMaTokenPhieuKham().equals(ma))
+                .flatMap(lichHen -> lichHenService.chonLichHenCuaHoSo(lichHen.getHoSoBenhNhan().getId(), idBacSi))
+                .map(lichHen -> lichHenMapper.toTrongCaResponse(lichHen, false))
+                .orElseThrow(LichLamViecServiceImpl::khongCoLichHenCungBenhNhan);
+    }
+
+    /** Một lỗi chung cho mọi trường hợp: không cho biết phiếu khám có tồn tại hay không. */
+    private static LoiNghiepVu khongCoLichHenCungBenhNhan() {
+        return new LoiNghiepVu(MaLoi.KHONG_TIM_THAY, "loi.KHONG_TIM_THAY.lichHenTheoMa");
     }
 
     @Override
