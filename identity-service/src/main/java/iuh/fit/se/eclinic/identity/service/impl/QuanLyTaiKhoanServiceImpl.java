@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.MessageSource;
@@ -31,6 +32,7 @@ import iuh.fit.se.eclinic.common.exception.MaLoi;
 import iuh.fit.se.eclinic.identity.dto.request.CapNhatTrangThaiTaiKhoanRequest;
 import iuh.fit.se.eclinic.identity.dto.response.ChiTietTaiKhoanResponse;
 import iuh.fit.se.eclinic.identity.dto.response.TaiKhoanQuanTriResponse;
+import iuh.fit.se.eclinic.identity.enums.TieuChiSapXepTaiKhoan;
 import iuh.fit.se.eclinic.identity.event.TaiKhoanDaXoaEvent;
 import iuh.fit.se.eclinic.identity.mapper.TaiKhoanQuanTriMapper;
 import iuh.fit.se.eclinic.identity.repository.BacSiChiDocRepository;
@@ -39,9 +41,11 @@ import iuh.fit.se.eclinic.identity.repository.LichHenChiDocRepository;
 import iuh.fit.se.eclinic.identity.repository.PhienChatChiDocRepository;
 import iuh.fit.se.eclinic.identity.repository.TaiKhoanRepository;
 import iuh.fit.se.eclinic.identity.repository.ThongBaoChiDocRepository;
+import iuh.fit.se.eclinic.identity.service.MatKhauService;
 import iuh.fit.se.eclinic.identity.service.QuanLyTaiKhoanService;
 import iuh.fit.se.eclinic.identity.service.TaiKhoanService;
 import iuh.fit.se.eclinic.identity.service.TrangThaiTaiKhoanService;
+import iuh.fit.se.eclinic.identity.util.ChuanHoa;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -63,17 +67,22 @@ public class QuanLyTaiKhoanServiceImpl implements QuanLyTaiKhoanService {
     private final ThongBaoChiDocRepository thongBaoChiDocRepository;
     private final PhienChatChiDocRepository phienChatChiDocRepository;
     private final TrangThaiTaiKhoanService trangThaiTaiKhoanService;
+    private final MatKhauService matKhauService;
     private final ApplicationEventPublisher eventPublisher;
     private final TaiKhoanQuanTriMapper taiKhoanQuanTriMapper;
     private final MessageSource messageSource;
 
     @Override
     public TrangDuLieu<TaiKhoanQuanTriResponse> timKiem(Long idNguoiThucHien, String tuKhoa, VaiTro vaiTro,
-            TrangThaiTaiKhoan trangThai, int trang, int kichThuoc) {
+            TrangThaiTaiKhoan trangThai, TieuChiSapXepTaiKhoan sapXep, Sort.Direction chieu, int trang,
+            int kichThuoc) {
         kiemTraNguoiThucHien(idNguoiThucHien);
-        // id là tiêu chí phụ để thứ tự ổn định giữa các trang
-        Pageable pageable = PageRequest.of(trang, kichThuoc, Sort.by(Sort.Order.desc("ngayTao"), Sort.Order.desc("id")));
-        Page<TaiKhoan> ketQua = taiKhoanRepository.timKiem(mauTimKiem(tuKhoa), vaiTro, trangThai, pageable);
+        Pageable pageable = PageRequest.of(trang, kichThuoc, thuTuSapXep(sapXep, chieu));
+        String mau = mauTimKiem(tuKhoa);
+        // SĐT tìm theo từ khoá đã chuẩn hoá; chuẩn hoá xong rỗng (vd "-") thì dùng mẫu gốc để không khớp mọi SĐT
+        String mauSdt = mau == null ? null
+                : Objects.requireNonNullElse(mauTimKiem(ChuanHoa.soDienThoaiTimKiem(tuKhoa.trim())), mau);
+        Page<TaiKhoan> ketQua = taiKhoanRepository.timKiem(mau, mauSdt, vaiTro, trangThai, pageable);
         Map<Long, LocalDate> ngaySinh = ngaySinhTheoTaiKhoan(ketQua.getContent());
         return TrangDuLieu.tu(ketQua.map(tk -> taiKhoanQuanTriMapper.toResponse(tk, ngaySinh.get(tk.getId()))));
     }
@@ -112,6 +121,26 @@ public class QuanLyTaiKhoanServiceImpl implements QuanLyTaiKhoanService {
         }
         // Đọc lại: UPDATE thu hồi phiên đã clear persistence context, entity ở trên không còn được quản lý
         return taoChiTiet(taiKhoanService.layTheoId(id));
+    }
+
+    @Override
+    @Transactional
+    public void guiLienKetDatLaiMatKhau(Long idNguoiThucHien, Long id) {
+        kiemTraNguoiThucHien(idNguoiThucHien);
+        TaiKhoan taiKhoan = taiKhoanService.layTheoId(id);
+        if (taiKhoan.getVaiTro() == VaiTro.QUAN_TRI_VIEN) {
+            throw new LoiNghiepVu(MaLoi.TAI_KHOAN_QUAN_TRI_DUOC_BAO_VE,
+                    "loi.TAI_KHOAN_QUAN_TRI_DUOC_BAO_VE.datLaiMatKhau");
+        }
+        if (taiKhoan.getTrangThai() != TrangThaiTaiKhoan.DA_KICH_HOAT) {
+            throw new LoiNghiepVu(MaLoi.TRANG_THAI_TAI_KHOAN_KHONG_HOP_LE,
+                    "loi.TRANG_THAI_TAI_KHOAN_KHONG_HOP_LE.datLaiMatKhau");
+        }
+        if (taiKhoan.getEmail() == null) {
+            throw new LoiNghiepVu(MaLoi.KHONG_CO_EMAIL_NHAN, "loi.KHONG_CO_EMAIL_NHAN.datLaiMatKhau");
+        }
+        matKhauService.guiLienKetDatLaiMatKhau(taiKhoan);
+        log.info("Quản trị viên id={} gửi liên kết đặt lại mật khẩu cho tài khoản id={}", idNguoiThucHien, id);
     }
 
     @Override
@@ -219,6 +248,15 @@ public class QuanLyTaiKhoanServiceImpl implements QuanLyTaiKhoanService {
             ketQua.put(hoSo.getTaiKhoan().getId(), hoSo.getNgaySinh());
         }
         return ketQua;
+    }
+
+    /** id là tiêu chí phụ (cùng chiều) để thứ tự ổn định giữa các trang; cột có thể rỗng thì ô rỗng xếp cuối. */
+    private static Sort thuTuSapXep(TieuChiSapXepTaiKhoan sapXep, Sort.Direction chieu) {
+        Sort.Order chinh = new Sort.Order(chieu, sapXep.thuocTinh());
+        if (sapXep.coTheRong()) {
+            chinh = chinh.nullsLast();
+        }
+        return sapXep == TieuChiSapXepTaiKhoan.ID ? Sort.by(chinh) : Sort.by(chinh, new Sort.Order(chieu, "id"));
     }
 
     /** Từ khoá -> mẫu LIKE "%...%" đã thoát %, _ và ký tự thoát; null nếu không có từ khoá. */

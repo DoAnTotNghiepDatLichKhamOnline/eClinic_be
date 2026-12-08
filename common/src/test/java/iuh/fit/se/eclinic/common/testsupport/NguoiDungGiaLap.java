@@ -22,6 +22,10 @@ public final class NguoiDungGiaLap {
         return giaLap(idTaiKhoan, VaiTro.BENH_NHAN);
     }
 
+    public static RequestPostProcessor quanTriVien(Long idTaiKhoan) {
+        return giaLap(idTaiKhoan, VaiTro.QUAN_TRI_VIEN);
+    }
+
     /** Bệnh nhân có token gắn với phiên đăng nhập {@code maPhien} (claim "phien"), như token thật sau khi đăng nhập. */
     public static RequestPostProcessor benhNhan(Long idTaiKhoan, String maPhien) {
         return giaLap(idTaiKhoan, VaiTro.BENH_NHAN, maPhien);

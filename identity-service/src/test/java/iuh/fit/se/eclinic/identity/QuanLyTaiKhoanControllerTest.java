@@ -1,8 +1,10 @@
 package iuh.fit.se.eclinic.identity;
 
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -44,6 +46,7 @@ class QuanLyTaiKhoanControllerTest {
                 .andExpect(jsonPath("$.maLoi").value("CHUA_DANG_NHAP"));
         mockMvc.perform(get(URL + "/7")).andExpect(status().isUnauthorized());
         doiTrangThai(null, 7L, "VO_HIEU_HOA", "Vi phạm").andExpect(status().isUnauthorized());
+        mockMvc.perform(post(URL + "/7/password-reset-link")).andExpect(status().isUnauthorized());
         mockMvc.perform(delete(URL + "/7")).andExpect(status().isUnauthorized());
 
         verifyNoInteractions(quanLyTaiKhoanService);
@@ -56,10 +59,31 @@ class QuanLyTaiKhoanControllerTest {
                     .andExpect(jsonPath("$.maLoi").value("KHONG_CO_QUYEN"));
             mockMvc.perform(get(URL + "/7").with(nguoiDung)).andExpect(status().isForbidden());
             doiTrangThai(nguoiDung, 7L, "VO_HIEU_HOA", "Vi phạm").andExpect(status().isForbidden());
+            mockMvc.perform(post(URL + "/7/password-reset-link").with(nguoiDung)).andExpect(status().isForbidden());
             mockMvc.perform(delete(URL + "/7").with(nguoiDung)).andExpect(status().isForbidden());
         }
 
         verifyNoInteractions(quanLyTaiKhoanService);
+    }
+
+    @Test
+    void sapXepKhongHopLeTraVe400() throws Exception {
+        for (String thamSo : List.of("sapXep=MAT_KHAU", "chieu=sideways")) {
+            mockMvc.perform(get(URL + "?" + thamSo).with(NguoiDungGiaLap.quanTriVien(1L)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.maLoi").value("DU_LIEU_KHONG_HOP_LE"));
+        }
+
+        verifyNoInteractions(quanLyTaiKhoanService);
+    }
+
+    @Test
+    void quanTriVienGuiLienKetDatLaiMatKhau() throws Exception {
+        mockMvc.perform(post(URL + "/7/password-reset-link").with(NguoiDungGiaLap.quanTriVien(1L)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.thanhCong").value(true));
+
+        verify(quanLyTaiKhoanService).guiLienKetDatLaiMatKhau(1L, 7L);
     }
 
     /** Request với người dùng giả lập; {@code nguoiDung} null là không đăng nhập. */

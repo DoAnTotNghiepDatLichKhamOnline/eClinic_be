@@ -12,6 +12,13 @@ public interface MatKhauService {
      */
     void quenMatKhau(String tenDangNhap);
 
+    /**
+     * Quản trị viên gửi liên kết đặt lại mật khẩu tới email của tài khoản; người gọi đã kiểm tra tài khoản (đang hoạt
+     * động, có email). Dùng chung thời gian chờ với {@link #quenMatKhau}, nhưng khác ở chỗ gửi lại khi chưa hết thời
+     * gian chờ thì ném GUI_LAI_QUA_NHANH kèm số phút còn lại.
+     */
+    void guiLienKetDatLaiMatKhau(TaiKhoan taiKhoan);
+
     /** Đặt mật khẩu mới, đăng xuất mọi thiết bị, xoá khoá đăng nhập sai và gửi email thông báo. */
     void datLaiMatKhau(String token, String matKhauMoi);
 

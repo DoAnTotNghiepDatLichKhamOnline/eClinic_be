@@ -5,17 +5,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import iuh.fit.se.eclinic.common.dto.TrangDuLieu;
 import iuh.fit.se.eclinic.common.enums.NgonNgu;
 import iuh.fit.se.eclinic.common.entity.booking.HoSoBenhNhan;
 import iuh.fit.se.eclinic.common.entity.booking.LichHen;
@@ -40,11 +44,15 @@ import iuh.fit.se.eclinic.identity.dto.request.CapNhatTrangThaiTaiKhoanRequest;
 import iuh.fit.se.eclinic.identity.dto.request.DangNhapRequest;
 import iuh.fit.se.eclinic.identity.dto.response.ChiTietTaiKhoanResponse;
 import iuh.fit.se.eclinic.identity.dto.response.DangNhapResponse;
+import iuh.fit.se.eclinic.identity.dto.response.TaiKhoanQuanTriResponse;
+import iuh.fit.se.eclinic.identity.enums.TieuChiSapXepTaiKhoan;
+import iuh.fit.se.eclinic.identity.event.EmailDatLaiMatKhauEvent;
 import iuh.fit.se.eclinic.identity.event.EmailKichHoatLaiTaiKhoanEvent;
 import iuh.fit.se.eclinic.identity.event.EmailVoHieuHoaTaiKhoanEvent;
 import iuh.fit.se.eclinic.identity.event.TaiKhoanDaXoaEvent;
 import iuh.fit.se.eclinic.identity.repository.TaiKhoanRepository;
 import iuh.fit.se.eclinic.identity.service.DangNhapService;
+import iuh.fit.se.eclinic.identity.service.MatKhauService;
 import iuh.fit.se.eclinic.identity.service.QuanLyTaiKhoanService;
 import iuh.fit.se.eclinic.identity.service.RefreshTokenService;
 import jakarta.persistence.EntityManager;
@@ -56,6 +64,7 @@ class QuanLyTaiKhoanServiceTest extends KiemThuTichHop {
 
     @Autowired QuanLyTaiKhoanService quanLyTaiKhoanService;
     @Autowired DangNhapService dangNhapService;
+    @Autowired MatKhauService matKhauService;
     @Autowired RefreshTokenService refreshTokenService;
     @Autowired TaiKhoanRepository taiKhoanRepository;
     @Autowired PasswordEncoder passwordEncoder;
@@ -86,14 +95,72 @@ class QuanLyTaiKhoanServiceTest extends KiemThuTichHop {
                 { Long.MAX_VALUE, MaLoi.CHUA_DANG_NHAP }, { benhNhan, MaLoi.KHONG_CO_QUYEN } }) {
             Long nguoiThucHien = (Long) truongHop[0];
             MaLoi maLoi = (MaLoi) truongHop[1];
-            assertMaLoi(() -> quanLyTaiKhoanService.timKiem(nguoiThucHien, null, null, null, 0, 20), maLoi);
+            assertMaLoi(() -> quanLyTaiKhoanService.timKiem(nguoiThucHien, null, null, null,
+                    TieuChiSapXepTaiKhoan.NGAY_TAO, Sort.Direction.DESC, 0, 20), maLoi);
             assertMaLoi(() -> quanLyTaiKhoanService.layChiTiet(nguoiThucHien, mucTieu.getId()), maLoi);
             assertMaLoi(() -> quanLyTaiKhoanService.capNhatTrangThai(nguoiThucHien, mucTieu.getId(),
                     voHieuHoa("Vi phạm")), maLoi);
+            assertMaLoi(() -> quanLyTaiKhoanService.guiLienKetDatLaiMatKhau(nguoiThucHien, mucTieu.getId()), maLoi);
             assertMaLoi(() -> quanLyTaiKhoanService.xoa(nguoiThucHien, mucTieu.getId()), maLoi);
         }
 
         assertThat(trongDb(mucTieu).getTrangThai()).isEqualTo(TrangThaiTaiKhoan.DA_KICH_HOAT);
+    }
+
+    @Test
+    void timKiemKhongPhanBietDVaDTrongHoTen() {
+        String token = hauTo();
+        TaiKhoan taiKhoan = taoTaiKhoan(VaiTro.BENH_NHAN, TrangThaiTaiKhoan.DA_KICH_HOAT, "Đỗ Đức " + token);
+
+        for (String tuKhoa : List.of("do duc " + token, "ĐỖ ĐỨC " + token, "đo đuc " + token)) {
+            assertThat(ids(timKiem(tuKhoa, TieuChiSapXepTaiKhoan.NGAY_TAO, Sort.Direction.DESC, 0, 20)))
+                    .as(tuKhoa).containsExactly(taiKhoan.getId());
+        }
+    }
+
+    @Test
+    void timKiemSoDienThoaiBoQuaKyTuPhanCachVaDauCongTam() {
+        TaiKhoan taiKhoan = taoTaiKhoan();
+        String sdt = taiKhoan.getSoDienThoai();
+        String a = sdt.substring(1, 4);
+        String b = sdt.substring(4, 7);
+        String c = sdt.substring(7);
+
+        for (String tuKhoa : List.of("0" + a + " " + b + " " + c, "0" + a + "." + b + "-" + c, "+84" + a + b + c,
+                "+84 " + a + " " + b + " " + c, "84" + a + b + c, sdt)) {
+            TrangDuLieu<TaiKhoanQuanTriResponse> ketQua = timKiem(tuKhoa, TieuChiSapXepTaiKhoan.NGAY_TAO,
+                    Sort.Direction.DESC, 0, 20);
+            assertThat(ketQua.tongSoPhanTu()).as(tuKhoa).isEqualTo(1);
+            assertThat(ids(ketQua)).as(tuKhoa).containsExactly(taiKhoan.getId());
+        }
+        long tongSo = taiKhoanRepository.count();
+        for (String tuKhoa : List.of("-", "_")) {
+            assertThat(timKiem(tuKhoa, TieuChiSapXepTaiKhoan.NGAY_TAO, Sort.Direction.DESC, 0, 20).tongSoPhanTu())
+                    .as(tuKhoa).isLessThan(tongSo);
+        }
+    }
+
+    @Test
+    void sapXepTheoCotVaChieuTrenToanBoKetQua() {
+        String token = hauTo();
+        TaiKhoan c = taoTaiKhoan(VaiTro.BENH_NHAN, TrangThaiTaiKhoan.DA_KICH_HOAT, token + " C");
+        TaiKhoan a = taoTaiKhoan(VaiTro.BENH_NHAN, TrangThaiTaiKhoan.DA_KICH_HOAT, token + " A", null);
+        TaiKhoan b = taoTaiKhoan(VaiTro.BENH_NHAN, TrangThaiTaiKhoan.DA_KICH_HOAT, token + " B");
+
+        assertThat(ids(timKiem(token, TieuChiSapXepTaiKhoan.HO_TEN, Sort.Direction.ASC, 0, 2)))
+                .containsExactly(a.getId(), b.getId());
+        assertThat(ids(timKiem(token, TieuChiSapXepTaiKhoan.HO_TEN, Sort.Direction.ASC, 1, 2)))
+                .containsExactly(c.getId());
+        assertThat(ids(timKiem(token, TieuChiSapXepTaiKhoan.HO_TEN, Sort.Direction.DESC, 0, 2)).get(0))
+                .isEqualTo(c.getId());
+        List<Long> giamDan = new ArrayList<>(ids(timKiem(token, TieuChiSapXepTaiKhoan.ID, Sort.Direction.DESC, 0, 2)));
+        giamDan.addAll(ids(timKiem(token, TieuChiSapXepTaiKhoan.ID, Sort.Direction.DESC, 1, 2)));
+        assertThat(giamDan).containsExactly(b.getId(), a.getId(), c.getId());
+        // Email rỗng xếp cuối ở cả 2 chiều
+        for (Sort.Direction chieu : Sort.Direction.values()) {
+            assertThat(ids(timKiem(token, TieuChiSapXepTaiKhoan.EMAIL, chieu, 1, 2))).as(chieu.name())
+                    .containsExactly(a.getId());
+        }
     }
 
     // ---------- Vô hiệu hoá, kích hoạt lại ----------
@@ -164,6 +231,62 @@ class QuanLyTaiKhoanServiceTest extends KiemThuTichHop {
                 .isEqualTo(TrangThaiTaiKhoan.VO_HIEU_HOA);
     }
 
+    // ---------- Gửi liên kết đặt lại mật khẩu ----------
+
+    @Test
+    void guiLienKetDatLaiMatKhauPhatEmailVaBaoThoiGianChoKhiGuiLaiQuaSom() {
+        TaiKhoan taiKhoan = taoTaiKhoan();
+
+        quanLyTaiKhoanService.guiLienKetDatLaiMatKhau(idAdmin, taiKhoan.getId());
+
+        List<EmailDatLaiMatKhauEvent> daGui = cacEmailDatLai();
+        assertThat(daGui).hasSize(1);
+        assertThat(daGui.get(0).email()).isEqualTo(taiKhoan.getEmail());
+        assertThat(daGui.get(0).hoTen()).isEqualTo(taiKhoan.getHoTen());
+        assertThat(daGui.get(0).ngonNgu()).isEqualTo(NgonNgu.VI);
+        assertThat(daGui.get(0).token()).isNotBlank();
+
+        assertThatThrownBy(() -> quanLyTaiKhoanService.guiLienKetDatLaiMatKhau(idAdmin, taiKhoan.getId()))
+                .isInstanceOf(LoiNghiepVu.class)
+                .satisfies(e -> {
+                    LoiNghiepVu loi = (LoiNghiepVu) e;
+                    assertThat(loi.getMaLoi()).isEqualTo(MaLoi.GUI_LAI_QUA_NHANH);
+                    assertThat(loi.getKhoaThongDiep()).isEqualTo("loi.GUI_LAI_QUA_NHANH.datLaiMatKhau");
+                    assertThat(loi.getThamSo()).containsExactly("1");
+                });
+        // Quên mật khẩu tự phục vụ vẫn im lặng trong thời gian chờ và không gửi thêm
+        matKhauService.quenMatKhau(taiKhoan.getEmail());
+        assertThat(cacEmailDatLai()).hasSize(1);
+    }
+
+    @Test
+    void guiLienKetDatLaiMatKhauDungChungThoiGianChoVoiQuenMatKhau() {
+        TaiKhoan taiKhoan = taoTaiKhoan();
+
+        matKhauService.quenMatKhau(taiKhoan.getEmail());
+
+        assertMaLoi(() -> quanLyTaiKhoanService.guiLienKetDatLaiMatKhau(idAdmin, taiKhoan.getId()),
+                MaLoi.GUI_LAI_QUA_NHANH);
+        assertThat(cacEmailDatLai()).hasSize(1);
+    }
+
+    @Test
+    void guiLienKetDatLaiMatKhauTuChoiQuanTriVienTaiKhoanKhongHoatDongVaKhongCoEmail() {
+        Long choXacNhan = taoTaiKhoan(VaiTro.BENH_NHAN, TrangThaiTaiKhoan.CHO_XAC_NHAN, "Chờ xác nhận").getId();
+        Long biKhoa = taoTaiKhoan(VaiTro.BENH_NHAN, TrangThaiTaiKhoan.VO_HIEU_HOA, "Bị khoá").getId();
+        Long khongEmail = taoTaiKhoan(VaiTro.BENH_NHAN, TrangThaiTaiKhoan.DA_KICH_HOAT, "Chỉ có SĐT", null).getId();
+
+        assertMaLoi(() -> quanLyTaiKhoanService.guiLienKetDatLaiMatKhau(idAdmin, idAdmin),
+                MaLoi.TAI_KHOAN_QUAN_TRI_DUOC_BAO_VE);
+        assertMaLoi(() -> quanLyTaiKhoanService.guiLienKetDatLaiMatKhau(idAdmin, choXacNhan),
+                MaLoi.TRANG_THAI_TAI_KHOAN_KHONG_HOP_LE);
+        assertMaLoi(() -> quanLyTaiKhoanService.guiLienKetDatLaiMatKhau(idAdmin, biKhoa),
+                MaLoi.TRANG_THAI_TAI_KHOAN_KHONG_HOP_LE);
+        assertMaLoi(() -> quanLyTaiKhoanService.guiLienKetDatLaiMatKhau(idAdmin, khongEmail),
+                MaLoi.KHONG_CO_EMAIL_NHAN);
+        assertThat(cacEmailDatLai()).isEmpty();
+    }
+
     // ---------- Xoá ----------
 
     @Test
@@ -209,6 +332,19 @@ class QuanLyTaiKhoanServiceTest extends KiemThuTichHop {
                 .extracting(e -> ((LoiNghiepVu) e).getMaLoi())
                 .isEqualTo(MaLoi.TAI_KHOAN_DANG_DUOC_SU_DUNG);
         assertThat(taiKhoanRepository.existsById(taiKhoan.getId())).isTrue();
+    }
+
+    private List<EmailDatLaiMatKhauEvent> cacEmailDatLai() {
+        return applicationEvents.stream(EmailDatLaiMatKhauEvent.class).toList();
+    }
+
+    private TrangDuLieu<TaiKhoanQuanTriResponse> timKiem(String tuKhoa, TieuChiSapXepTaiKhoan sapXep,
+            Sort.Direction chieu, int trang, int kichThuoc) {
+        return quanLyTaiKhoanService.timKiem(idAdmin, tuKhoa, null, null, sapXep, chieu, trang, kichThuoc);
+    }
+
+    private static List<Long> ids(TrangDuLieu<TaiKhoanQuanTriResponse> trang) {
+        return trang.noiDung().stream().map(TaiKhoanQuanTriResponse::id).toList();
     }
 
     private static CapNhatTrangThaiTaiKhoanRequest voHieuHoa(String lyDo) {
