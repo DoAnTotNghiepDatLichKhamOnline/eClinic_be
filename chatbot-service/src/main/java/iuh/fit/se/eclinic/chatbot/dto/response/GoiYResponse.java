@@ -2,13 +2,37 @@ package iuh.fit.se.eclinic.chatbot.dto.response;
 
 import java.util.List;
 
-/** Gợi ý kèm câu trả lời, do server dựng từ kết quả tra cứu để frontend vẽ thẻ bác sĩ, khung giờ. */
+/**
+ * Gợi ý kèm câu trả lời, do server dựng từ kết quả tra cứu để frontend vẽ thẻ bác sĩ, khung giờ.
+ *
+ * @param lichHenDaDat  lịch chatbot vừa đặt cho người chat trong tin nhắn này; null ở tin nhắn cũ (JSON chưa có trường)
+ * @param chonNgayKhac  nút "chọn ngày khác" tới trang đặt lịch điền sẵn theo lịch cũ, khi chatbot không đặt được lịch
+ *                      tái khám / đặt lại lịch; null ở tin nhắn cũ
+ * @param deXuatDatLai  khung chatbot đề xuất để đặt lại 1 lịch không đến, CHƯA đặt; null ở tin nhắn cũ
+ */
 public record GoiYResponse(ChuyenKhoa chuyenKhoa, List<BacSi> bacSi, List<LichKham> lichKham,
-        List<LichHenCuaToi> lichHenCuaToi, List<LanKham> lanKham) {
+        List<LichHenCuaToi> lichHenCuaToi, List<LanKham> lanKham, LichHenCuaToi lichHenDaDat,
+        ChonNgayKhac chonNgayKhac, DeXuatDatLai deXuatDatLai) {
 
     /** Câu trả lời này có kèm dữ liệu cá nhân của người chat (kể cả khi tra cứu ra danh sách rỗng). */
     public boolean coDuLieuCaNhan() {
-        return lichHenCuaToi != null || lanKham != null;
+        return lichHenCuaToi != null || lanKham != null || lichHenDaDat != null || chonNgayKhac != null
+                || deXuatDatLai != null;
+    }
+
+    /**
+     * Dữ liệu cho link trang đặt lịch điền sẵn theo lịch cũ; frontend dựng URL ({@code buildVisitBookingPath}).
+     *
+     * @param loai        "followup" (tái khám) hoặc "rebook" (đặt lại lịch không đến)
+     * @param maPhieuKham token phiếu khám của lịch cũ
+     * @param somNhat     trang đặt lịch lấy ngày trống gần nhất của bác sĩ
+     */
+    public record ChonNgayKhac(String loai, String maPhieuKham, String maTraCuu, Long idBacSi, boolean somNhat) {
+    }
+
+    /** Khung đề xuất để đặt lại 1 lịch không đến: bác sĩ cũ, ngày trống gần nhất, khung sớm nhất. Giờ dạng ISO. */
+    public record DeXuatDatLai(String maTraCuu, Long idBacSi, String hoTenBacSi, String tenChuyenKhoa, String ngay,
+            String gioBatDauKhung, String gioKetThucKhung, String tenPhong, String tang) {
     }
 
     public record ChuyenKhoa(Long id, String ten) {
