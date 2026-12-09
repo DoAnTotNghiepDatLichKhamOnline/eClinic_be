@@ -20,6 +20,7 @@ import iuh.fit.se.eclinic.booking.dto.response.NguoiGiamHoPhieuKhamResponse;
 import iuh.fit.se.eclinic.booking.dto.response.PhieuKhamResponse;
 import iuh.fit.se.eclinic.booking.service.CauHinhService;
 import iuh.fit.se.eclinic.booking.util.CheThongTin;
+import iuh.fit.se.eclinic.booking.util.LienHeLichHen;
 import iuh.fit.se.eclinic.common.config.SoKhamProperties;
 import iuh.fit.se.eclinic.common.entity.booking.HoSoBenhNhan;
 import iuh.fit.se.eclinic.common.entity.booking.LichHen;
@@ -111,7 +112,7 @@ public class LichHenMapper {
         return taiKhoanDat.getId().equals(idTaiKhoan) ? NguoiDatLich.TOI : NguoiDatLich.TAI_KHOAN_KHAC;
     }
 
-    /** Phiếu khám công khai: CCCD, SĐT đã che. */
+    /** Phiếu khám công khai: CCCD, SĐT, email đã che. */
     public PhieuKhamResponse toPhieuKhamResponse(LichHen lichHen) {
         LocalDateTime gioKhamDuKien = lichHen.getKhungGio().getGioBatDau();
         LocalDate ngay = gioKhamDuKien.toLocalDate();
@@ -126,7 +127,8 @@ public class LichHenMapper {
         BenhNhanPhieuKhamResponse benhNhan = new BenhNhanPhieuKhamResponse(hoTenBenhNhanDaNhap(lichHen),
                 ngaySinh == null ? null : ngaySinh.getYear(),
                 coBanDaNhap ? lichHen.getGioiTinhDaNhap() : hoSo.getGioiTinh(), CheThongTin.cccd(hoSo.getCccd()),
-                nguoiGiamHo == null ? CheThongTin.soDienThoai(lichHen.getSoDienThoaiLienHe()) : null);
+                nguoiGiamHo == null ? CheThongTin.soDienThoai(LienHeLichHen.soDienThoai(lichHen)) : null,
+                CheThongTin.email(LienHeLichHen.email(lichHen)));
 
         return new PhieuKhamResponse(lichHen.getMaTokenPhieuKham(), lichHen.getMaTraCuu(),
                 phieuKhamProperties.lienKet(lichHen.getMaTokenPhieuKham()), lichHen.getTrangThai(),

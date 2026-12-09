@@ -38,11 +38,16 @@ public interface TaiKhoanRepository extends JpaRepository<TaiKhoan, Long> {
     /** Ký tự thoát của {@code mau} trong {@link #timKiem}. */
     char KY_TU_THOAT = '!';
 
-    /** Danh sách tài khoản cho quản trị viên; tham số null là không lọc theo tiêu chí đó. */
+    /**
+     * Danh sách tài khoản cho quản trị viên; tham số null là không lọc theo tiêu chí đó.
+     * Cột ho_ten dùng utf8mb4_unicode_ci, nơi Đ là chữ riêng (khác D); so khớp họ tên qua
+     * utf8mb4_0900_ai_ci để "duc" tìm được "Đức". {@code mauSdt} là {@code mau} dựng từ từ khoá đã chuẩn hoá
+     * theo kiểu SĐT (bỏ ký tự phân cách, +84 -> 0); null khi {@code mau} null.
+     */
     @Query("select t from TaiKhoan t where (:vaiTro is null or t.vaiTro = :vaiTro)"
             + " and (:trangThai is null or t.trangThai = :trangThai)"
-            + " and (:mau is null or t.hoTen like :mau escape '!' or t.email like :mau escape '!'"
-            + " or t.soDienThoai like :mau escape '!')")
-    Page<TaiKhoan> timKiem(String mau, VaiTro vaiTro, TrangThaiTaiKhoan trangThai, Pageable pageable);
+            + " and (:mau is null or collate(t.hoTen as utf8mb4_0900_ai_ci) like :mau escape '!'"
+            + " or t.email like :mau escape '!' or t.soDienThoai like :mauSdt escape '!')")
+    Page<TaiKhoan> timKiem(String mau, String mauSdt, VaiTro vaiTro, TrangThaiTaiKhoan trangThai, Pageable pageable);
 
 }

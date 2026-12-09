@@ -31,4 +31,11 @@ public interface DuLieuMauLonService {
      */
     int nangHanDatLich(LocalDate homNay);
 
+    /**
+     * Thêm 35 đánh giá (15 đánh giá 1-2 sao) cho lượt khám đã hoàn thành chưa có đánh giá, để thử bộ lọc và tổng quan
+     * đánh giá của quản trị viên. Chạy 1 lần: đã có đánh giá từ 2 sao trở xuống thì bỏ qua, không đụng dữ liệu thật. Trả
+     * số đánh giá đã thêm.
+     */
+    int boSungDanhGiaDaDang();
+
 }

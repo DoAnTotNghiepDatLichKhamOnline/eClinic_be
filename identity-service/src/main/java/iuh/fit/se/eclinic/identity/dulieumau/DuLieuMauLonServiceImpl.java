@@ -114,6 +114,9 @@ import lombok.extern.slf4j.Slf4j;
 public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
 
     private static final int SO_CA_QUA_KHU_MOI_BAC_SI = 4;
+    /** Đánh giá bổ sung 1 lần, số sao theo chu kỳ: 1 sao x5, 2 sao x10, 3 sao x5, 4 sao x5, 5 sao x10. */
+    private static final int SO_DANH_GIA_DA_DANG = 35;
+    private static final int[] CHU_KY_SAO = { 2, 4, 1, 5, 2, 3, 5 };
     /** Lùi xa nhất khi tìm ngày trống cho ca quá khứ: DB cũ có thể đã có ca ở những tuần gần đây. */
     private static final int SO_TUAN_LUI_TOI_DA = 40;
     private static final int SO_LICH_HEN_BAC_SI_DAU = 60;
@@ -341,6 +344,8 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
         bacSi.setNoiCapGiayPhepEn(DuLieuMauTiengAnh.NOI_CAP_GIAY_PHEP);
         bacSi.setPhamViHanhNghe("Khám bệnh, chữa bệnh chuyên khoa " + ck.ten());
         bacSi.setPhamViHanhNgheEn("Medical examination and treatment in " + ck.tenEn());
+        bacSi.setChungChi(String.join("\n", HoSoBacSiMau.chungChi(ck.ten(), namBatDau)));
+        bacSi.setChungChiEn(String.join("\n", DuLieuMauTiengAnh.chungChi(ck.tenEn(), namBatDau)));
         entityManager.persist(bacSi);
         // Bác sĩ mới tạo: anh_id_cuoi = 0. Câu UPDATE native đẩy câu INSERT ở trên xuống DB trước khi chạy.
         AnhGioiThieuMau.ghi(entityManager, bacSi.getId(), AnhGioiThieuMau.baAnh(so, 0,
@@ -1595,6 +1600,49 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
                 entityManager.createNativeQuery(sql).setParameter("ids", ids).executeUpdate();
             }
         }
+    }
+
+    @Override
+    @Transactional
+    public int boSungDanhGiaDaDang() {
+        long soDanhGiaThap = ((Number) entityManager
+                .createNativeQuery("SELECT COUNT(*) FROM lich_hen WHERE danh_gia_so_sao <= 2").getSingleResult())
+                .longValue();
+        if (soDanhGiaThap > 0) {
+            return 0;
+        }
+        @SuppressWarnings("unchecked")
+        List<Object[]> luot = entityManager.createNativeQuery("""
+                SELECT l.id_lich_hen, l.id_tai_khoan_dat, k.gio_bat_dau FROM lich_hen l
+                JOIN khung_gio_kham k ON k.id_khung_gio = l.id_khung_gio
+                WHERE l.trang_thai = 'DA_HOAN_THANH' AND l.danh_gia_so_sao IS NULL AND l.id_tai_khoan_dat IS NOT NULL
+                ORDER BY l.id_lich_hen
+                LIMIT :soLuong
+                """).setParameter("soLuong", SO_DANH_GIA_DA_DANG).getResultList();
+        for (int i = 0; i < luot.size(); i++) {
+            Object[] cot = luot.get(i);
+            int soSao = CHU_KY_SAO[i % CHU_KY_SAO.length];
+            List<String> cau = DuLieuMauLon.NHAN_XET_THEO_SAO.get(soSao);
+            // Câu native: MySQL datetime có thể về LocalDateTime hoặc Timestamp tuỳ driver
+            LocalDateTime gioKham = cot[2] instanceof java.sql.Timestamp t ? t.toLocalDateTime()
+                    : (LocalDateTime) cot[2];
+            LocalDateTime ngayTao = gioKham.plusHours(6);
+            entityManager.createNativeQuery("""
+                    UPDATE lich_hen SET danh_gia_so_sao = :soSao, danh_gia_nhan_xet = :nhanXet,
+                        danh_gia_id_tai_khoan = :idTaiKhoan, danh_gia_ngay_tao = :ngayTao,
+                        danh_gia_ngay_cap_nhat = :ngayCapNhat
+                    WHERE id_lich_hen = :id AND danh_gia_so_sao IS NULL
+                    """)
+                    .setParameter("soSao", soSao)
+                    // Mỗi đánh giá thứ 4 không có nhận xét; mỗi đánh giá thứ 5 đã được sửa 1 ngày sau
+                    .setParameter("nhanXet", i % 4 == 3 ? null : cau.get(i / CHU_KY_SAO.length % cau.size()))
+                    .setParameter("idTaiKhoan", ((Number) cot[1]).longValue())
+                    .setParameter("ngayTao", ngayTao)
+                    .setParameter("ngayCapNhat", i % 5 == 4 ? ngayTao.plusDays(1) : ngayTao)
+                    .setParameter("id", ((Number) cot[0]).longValue())
+                    .executeUpdate();
+        }
+        return luot.size();
     }
 
     @Override

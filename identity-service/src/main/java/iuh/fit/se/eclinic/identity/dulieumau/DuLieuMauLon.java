@@ -3,6 +3,7 @@ package iuh.fit.se.eclinic.identity.dulieumau;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import iuh.fit.se.eclinic.common.enums.GioiTinh;
 import iuh.fit.se.eclinic.identity.dulieumau.DuLieuMau.Buoi;
@@ -351,6 +352,24 @@ public final class DuLieuMauLon {
     public static final List<String> NHAN_XET = List.of("Bác sĩ khám kỹ, giải thích dễ hiểu.",
             "Phòng khám sạch sẽ, chờ không lâu.", "Bác sĩ tận tình, nhẹ nhàng.", "Đúng giờ hẹn, thủ tục nhanh.",
             "Tư vấn rõ ràng, sẽ quay lại tái khám.");
+
+    /** Nhận xét mẫu theo số sao (3 câu mỗi mức); 1-2 sao là phàn nàn để thử lọc / theo dõi đánh giá thấp. */
+    public static final Map<Integer, List<String>> NHAN_XET_THEO_SAO = Map.of(
+            1, List.of("Chờ gần 2 tiếng dù đã đặt lịch trước, không ai báo trễ.",
+                    "Bác sĩ khám rất vội, chưa nghe hết triệu chứng đã kê đơn.",
+                    "Quầy tiếp đón thái độ khó chịu, hỏi gì cũng trả lời qua loa."),
+            2, List.of("Bác sĩ không giải thích cách dùng thuốc, về nhà phải gọi hỏi lại.",
+                    "Phải chờ lâu hơn 1 tiếng so với giờ hẹn.",
+                    "Khám nhanh quá, chưa kịp hỏi kết quả xét nghiệm."),
+            3, List.of("Khám ổn nhưng thời gian chờ hơi lâu.",
+                    "Bác sĩ chuyên môn tốt nhưng giải thích hơi ngắn.",
+                    "Thủ tục bình thường, phòng chờ khá đông."),
+            4, List.of("Bác sĩ tận tình, chỉ có bãi giữ xe hơi chật.",
+                    "Khám kỹ, tư vấn rõ, chờ khoảng 20 phút.",
+                    "Nhân viên hướng dẫn nhiệt tình, sẽ quay lại tái khám."),
+            5, List.of("Bác sĩ rất tận tâm, giải thích kỹ từng loại thuốc.",
+                    "Đúng giờ hẹn, khám nhanh mà vẫn chu đáo.",
+                    "Phòng khám sạch sẽ, bác sĩ nhẹ nhàng với trẻ nhỏ."));
 
     public static final List<String> CAU_HOI_CHAT = List.of("Tôi đau đầu nên khám khoa nào?",
             "Phòng khám làm việc mấy giờ?", "Trẻ sốt 39 độ có cần đi khám ngay không?", "Đặt lịch khám thế nào?",

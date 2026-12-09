@@ -295,7 +295,8 @@
                 ...danhSach(t('Quá trình công tác', 'Work experience'), bs.quaTrinhCongTac),
                 ...danhSach(t('Quá trình đào tạo', 'Education and training'), bs.quaTrinhDaoTao),
                 ...danhSach(t('Giải thưởng', 'Awards'), bs.giaiThuong),
-                ...danhSach(t('Công trình nghiên cứu', 'Research'), bs.congTrinhNghienCuu));
+                ...danhSach(t('Công trình nghiên cứu', 'Research'), bs.congTrinhNghienCuu),
+                ...danhSach(t('Chứng chỉ', 'Certifications'), bs.chungChi));
             if (bs.soGiayPhep) {
                 phan.push(the('h3', t('Giấy phép hành nghề', 'Practice licence')), thongTin([
                     [t('Số giấy phép', 'Licence number'), bs.soGiayPhep],

@@ -34,21 +34,24 @@ public class QuanTriYeuCauDoiLichController {
 
     private final YeuCauDoiLichService yeuCauDoiLichService;
 
-    @Operation(summary = "Yêu cầu của mọi bác sĩ, gửi sớm nhất trước; mặc định chỉ yêu cầu chờ duyệt, tatCa=true để lấy mọi"
-            + " trạng thái. Mỗi dòng kèm ca và số lượt đã có người đặt của ca")
+    @Operation(summary = "Yêu cầu của mọi bác sĩ, gửi sớm nhất trước. Mặc định trangThai=CHO_DUYET: chỉ yêu cầu còn duyệt"
+            + " được (ca chưa bắt đầu); quaHan=true: chỉ yêu cầu quá hạn duyệt (ca / ca mong muốn đã bắt đầu, chỉ còn từ"
+            + " chối được); quaHan chỉ áp dụng với trạng thái đang chờ. tatCa=true: mọi trạng thái. Mỗi dòng kèm ca, số"
+            + " lượt đã có người đặt của ca và cờ quaHanDuyet")
     @GetMapping
     public PhanHoiApi<TrangDuLieu<YeuCauDoiLichResponse>> danhSach(
             @RequestParam(defaultValue = "CHO_DUYET") TrangThaiYeuCau trangThai,
+            @RequestParam(defaultValue = "false") boolean quaHan,
             @RequestParam(defaultValue = "false") boolean tatCa,
             @RequestParam(defaultValue = "0") @Min(0) int trang,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int kichThuoc) {
-        return PhanHoiApi.ok(yeuCauDoiLichService.danhSach(tatCa ? null : trangThai, trang, kichThuoc));
+        return PhanHoiApi.ok(yeuCauDoiLichService.danhSach(tatCa ? null : trangThai, quaHan, trang, kichThuoc));
     }
 
     @Operation(summary = "Duyệt: xin nghỉ thì hủy ca; đổi ca thì đổi phòng tại chỗ hoặc hủy ca cũ và xếp ca mới; nhường ca thì"
-            + " chuyển ca và lịch hẹn sang bác sĩ nhận. Ca mới / bác sĩ nhận trùng giờ, vượt giờ làm tuần -> 409"
-            + " TRUNG_LICH_LAM_VIEC / VUOT_GIO_LAM_TUAN, yêu cầu vẫn chờ duyệt. Nhường ca chưa được đồng ý -> 409"
-            + " YEU_CAU_CHO_DONG_NGHIEP")
+            + " chuyển ca và lịch hẹn sang bác sĩ nhận. Ca / ca mong muốn đã bắt đầu -> 409 YEU_CAU_QUA_HAN_DUYET (chỉ"
+            + " còn từ chối được). Ca mới / bác sĩ nhận trùng giờ, vượt giờ làm tuần -> 409 TRUNG_LICH_LAM_VIEC /"
+            + " VUOT_GIO_LAM_TUAN, yêu cầu vẫn chờ duyệt. Nhường ca chưa được đồng ý -> 409 YEU_CAU_CHO_DONG_NGHIEP")
     @PostMapping("/{id}/duyet")
     public PhanHoiApi<YeuCauDoiLichResponse> duyet(@PathVariable Long id,
             @Valid @RequestBody(required = false) XuLyYeuCauRequest request) {
@@ -56,8 +59,9 @@ public class QuanTriYeuCauDoiLichController {
                 request == null ? null : request.ghiChu()), "thanhCong.duyetYeuCau");
     }
 
-    @Operation(summary = "Duyệt cả nhóm xin nghỉ nhiều ca: hủy các ca của mọi yêu cầu còn chờ duyệt; ca đã bắt đầu thì bỏ qua"
-            + " (liệt kê trong boQua). Bác sĩ được báo 1 lần")
+    @Operation(summary = "Duyệt cả nhóm xin nghỉ nhiều ca: hủy các ca của mọi yêu cầu còn chờ duyệt; yêu cầu quá hạn duyệt (ca"
+            + " đã bắt đầu) thì bỏ qua (liệt kê trong boQua), bỏ qua hết -> 409 YEU_CAU_QUA_HAN_DUYET. Bác sĩ được báo 1"
+            + " lần")
     @PostMapping("/nhom/{maNhom}/duyet")
     public PhanHoiApi<KetQuaXuLyNhomResponse> duyetNhom(@PathVariable String maNhom,
             @Valid @RequestBody(required = false) XuLyYeuCauRequest request) {

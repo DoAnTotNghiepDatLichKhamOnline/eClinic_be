@@ -126,6 +126,13 @@ public class BacSi extends BaseEntity {
     @Column(name = "cong_trinh_nghien_cuu_en", columnDefinition = "TEXT")
     private String congTrinhNghienCuuEn;
 
+    /** Chứng chỉ / văn bằng. Chỉ quản trị viên sửa; mỗi dòng 1 ý. Ảnh chứng chỉ (AnhBacSi CHUNG_CHI) là bằng chứng. */
+    @Column(name = "chung_chi", columnDefinition = "TEXT")
+    private String chungChi;
+
+    @Column(name = "chung_chi_en", columnDefinition = "TEXT")
+    private String chungChiEn;
+
     /** Tăng 1 mỗi lần lưu hồ sơ giới thiệu (quản trị viên hoặc bác sĩ); lần lưu gửi phiên bản cũ bị từ chối. */
     @Column(name = "phien_ban_ho_so", nullable = false)
     private int phienBanHoSo = 1;
@@ -174,6 +181,10 @@ public class BacSi extends BaseEntity {
 
     public String congTrinhNghienCuu(NgonNgu ngonNgu) {
         return ngonNgu.chon(congTrinhNghienCuu, congTrinhNghienCuuEn);
+    }
+
+    public String chungChi(NgonNgu ngonNgu) {
+        return ngonNgu.chon(chungChi, chungChiEn);
     }
 
     /** Số năm kinh nghiệm tính tới năm nay; null khi chưa nhập năm bắt đầu hành nghề. */

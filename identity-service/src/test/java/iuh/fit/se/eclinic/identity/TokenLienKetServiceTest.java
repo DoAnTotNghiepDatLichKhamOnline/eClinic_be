@@ -58,6 +58,21 @@ class TokenLienKetServiceTest extends KiemThuTichHop {
                 .isPositive();
     }
 
+    @Test
+    void thoiGianChoConLaiTheoKhoaGiuCho() {
+        long idTaiKhoan = idNgauNhien();
+        assertThat(tokenLienKetService.thoiGianChoConLai(idTaiKhoan, MucDichLienKet.DAT_LAI_MAT_KHAU))
+                .isEqualTo(Duration.ZERO);
+
+        assertThat(tokenLienKetService.giuCho(idTaiKhoan, MucDichLienKet.DAT_LAI_MAT_KHAU, Duration.ofSeconds(60)))
+                .isTrue();
+
+        assertThat(tokenLienKetService.thoiGianChoConLai(idTaiKhoan, MucDichLienKet.DAT_LAI_MAT_KHAU))
+                .isBetween(Duration.ofSeconds(1), Duration.ofSeconds(60));
+        // Khoá chờ tách theo mục đích
+        assertThat(tokenLienKetService.thoiGianChoConLai(idTaiKhoan, MUC_DICH)).isEqualTo(Duration.ZERO);
+    }
+
     private void assertLienKetKhongHopLe(String token) {
         assertThatThrownBy(() -> tokenLienKetService.suDung(token, MUC_DICH))
                 .isInstanceOf(LoiNghiepVu.class)

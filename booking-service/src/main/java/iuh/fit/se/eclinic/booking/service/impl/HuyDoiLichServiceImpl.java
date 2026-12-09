@@ -1,7 +1,5 @@
 package iuh.fit.se.eclinic.booking.service.impl;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.regex.Pattern;
 
@@ -44,7 +42,6 @@ public class HuyDoiLichServiceImpl implements HuyDoiLichService {
 
     /** Dạng của TokenNgauNhien.tao(), như PhieuKhamServiceImpl. */
     private static final Pattern DANG_MA_PHIEU_KHAM = Pattern.compile("[A-Za-z0-9_-]{43}");
-    private static final Pattern DANG_SO_DIEN_THOAI = Pattern.compile("0\\d{9}");
 
     private final LichHenRepository lichHenRepository;
     private final LuotKhamService luotKhamService;
@@ -75,8 +72,9 @@ public class HuyDoiLichServiceImpl implements HuyDoiLichService {
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public PhieuKhamResponse huyTheoPhieu(String maPhieuKham, HuyLichRequest request) {
+        // Mã phiếu khám 43 ký tự ngẫu nhiên đã là bằng chứng sở hữu (capability URL), không hỏi lại SĐT.
+        // Bù lại, hủy / đổi đều gửi email + SMS xác nhận tới chủ lịch hẹn (ThongBaoLichHenService).
         LichHen lichHen = khoa(maPhieuKham);
-        kiemTraSoDienThoai(lichHen, request.soDienThoai());
         return huy(lichHen, request.lyDo(), NguoiThucHien.KHACH, "link phiếu khám");
     }
 
@@ -84,7 +82,6 @@ public class HuyDoiLichServiceImpl implements HuyDoiLichService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public DatLichResponse doiTheoPhieu(String maPhieuKham, DoiLichRequest request) {
         LichHen lichHen = khoa(maPhieuKham);
-        kiemTraSoDienThoai(lichHen, request.soDienThoai());
         return doi(lichHen, request, NguoiThucHien.KHACH, "link phiếu khám");
     }
 
@@ -155,26 +152,6 @@ public class HuyDoiLichServiceImpl implements HuyDoiLichService {
                     "loi.KHONG_CO_QUYEN.huyDoi");
         }
         throw khongTimThay();
-    }
-
-    /** SĐT liên hệ của lượt khám; lịch hẹn tạo trước khi có cột này thì lấy SĐT người giám hộ, rồi SĐT của hồ sơ. */
-    private static void kiemTraSoDienThoai(LichHen lichHen, String soDienThoai) {
-        String daNhap = soDienThoai == null ? "" : soDienThoai.trim();
-        if (!DANG_SO_DIEN_THOAI.matcher(daNhap).matches()) {
-            throw new LoiNghiepVu(MaLoi.DU_LIEU_KHONG_HOP_LE,
-                    "loi.DU_LIEU_KHONG_HOP_LE.soDienThoaiDatLich");
-        }
-        String daLuu = lichHen.getSoDienThoaiLienHe();
-        if (daLuu == null && lichHen.getNguoiGiamHo() != null) {
-            daLuu = lichHen.getNguoiGiamHo().getSoDienThoai();
-        }
-        if (daLuu == null) {
-            daLuu = lichHen.getHoSoBenhNhan().getSoDienThoai();
-        }
-        if (daLuu == null || !MessageDigest.isEqual(daLuu.getBytes(StandardCharsets.UTF_8),
-                daNhap.getBytes(StandardCharsets.UTF_8))) {
-            throw new LoiNghiepVu(MaLoi.SO_DIEN_THOAI_KHONG_KHOP);
-        }
     }
 
     private void kiemTraConHuyDoiDuoc(LichHen lichHen, TrangThaiLichHen moi, LocalDateTime bayGio) {

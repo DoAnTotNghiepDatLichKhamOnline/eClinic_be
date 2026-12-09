@@ -2,6 +2,7 @@ package iuh.fit.se.eclinic.identity.service.impl;
 
 import java.time.Duration;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -73,6 +74,13 @@ public class TokenLienKetServiceImpl implements TokenLienKetService {
     public boolean giuCho(Long idTaiKhoan, MucDichLienKet mucDich, Duration thoiGianCho) {
         return Boolean.TRUE.equals(
                 redisTemplate.opsForValue().setIfAbsent(khoaCho(mucDich, idTaiKhoan), "1", thoiGianCho));
+    }
+
+    @Override
+    public Duration thoiGianChoConLai(Long idTaiKhoan, MucDichLienKet mucDich) {
+        // -2: không còn khoá; -1: khoá không có TTL (không xảy ra vì giuCho luôn đặt TTL)
+        Long giay = redisTemplate.getExpire(khoaCho(mucDich, idTaiKhoan), TimeUnit.SECONDS);
+        return giay == null || giay <= 0 ? Duration.ZERO : Duration.ofSeconds(giay);
     }
 
     @Override

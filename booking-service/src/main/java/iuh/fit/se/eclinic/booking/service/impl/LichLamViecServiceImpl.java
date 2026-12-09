@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -51,6 +52,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class LichLamViecServiceImpl implements LichLamViecService {
+
+    /** Dạng của mã phiếu khám (TokenNgauNhien.tao()): base64url 43 ký tự; chuỗi khác không chạm tới DB. */
+    private static final Pattern DANG_MA_PHIEU_KHAM = Pattern.compile("[A-Za-z0-9_-]{43}");
 
     private final LichLamViecRepository lichLamViecRepository;
     private final LichHenRepository lichHenRepository;
@@ -96,14 +100,15 @@ public class LichLamViecServiceImpl implements LichLamViecService {
         KhoangNgay.kiemTra(tuNgay, denNgay);
         // Bác sĩ lấy từ tài khoản đang đăng nhập, không nhận id bác sĩ từ request
         BacSi bacSi = taiKhoanService.layBacSiDangHoatDong(idTaiKhoan);
-        return kemSoLuot(lichLamViecRepository.timTrongKhoang(tuNgay, denNgay, null, bacSi.getId(), null));
+        return kemSoLuot(lichLamViecRepository.timTrongKhoang(tuNgay, denNgay, null, bacSi.getId(), null), false);
     }
 
     @Override
     public List<CaLamViecResponse> lichToanVien(LocalDate tuNgay, LocalDate denNgay, Long idChuyenKhoa, Long idBacSi,
             Long idPhongKham) {
         KhoangNgay.kiemTra(tuNgay, denNgay);
-        return kemSoLuot(lichLamViecRepository.timTrongKhoang(tuNgay, denNgay, idChuyenKhoa, idBacSi, idPhongKham));
+        return kemSoLuot(lichLamViecRepository.timTrongKhoang(tuNgay, denNgay, idChuyenKhoa, idBacSi, idPhongKham),
+                true);
     }
 
     @Override
@@ -163,6 +168,26 @@ public class LichLamViecServiceImpl implements LichLamViecService {
     }
 
     @Override
+    public LichHenTrongCaResponse lichHenCuaToiCungBenhNhan(Long idTaiKhoanBacSi, String maPhieuKham) {
+        Long idBacSi = taiKhoanService.layBacSiDangHoatDong(idTaiKhoanBacSi).getId();
+        String ma = maPhieuKham == null ? "" : maPhieuKham.trim();
+        if (!DANG_MA_PHIEU_KHAM.matcher(ma).matches()) {
+            throw khongCoLichHenCungBenhNhan();
+        }
+        // Collation của cột không phân biệt hoa thường: token phải khớp từng ký tự
+        return lichHenRepository.timTheoMaPhieuKham(ma)
+                .filter(lichHen -> lichHen.getMaTokenPhieuKham().equals(ma))
+                .flatMap(lichHen -> lichHenService.chonLichHenCuaHoSo(lichHen.getHoSoBenhNhan().getId(), idBacSi))
+                .map(lichHen -> lichHenMapper.toTrongCaResponse(lichHen, false))
+                .orElseThrow(LichLamViecServiceImpl::khongCoLichHenCungBenhNhan);
+    }
+
+    /** Một lỗi chung cho mọi trường hợp: không cho biết phiếu khám có tồn tại hay không. */
+    private static LoiNghiepVu khongCoLichHenCungBenhNhan() {
+        return new LoiNghiepVu(MaLoi.KHONG_TIM_THAY, "loi.KHONG_TIM_THAY.lichHenTheoMa");
+    }
+
+    @Override
     public GioLamTheoTuanResponse gioLamTheoTuan(LocalDate tuNgay, LocalDate denNgay, Long idChuyenKhoa,
             Long idBacSi) {
         KhoangNgay.kiemTra(tuNgay, denNgay);
@@ -212,15 +237,22 @@ public class LichLamViecServiceImpl implements LichLamViecService {
         return lichSuCaMapper.toResponses(lichSuCaLamViecRepository.timTheoCa(idLichLamViec));
     }
 
-    /** Gắn số lượt khám cho từng ca bằng 1 câu query đếm cho mọi ca. */
-    private List<CaLamViecResponse> kemSoLuot(List<LichLamViec> cacCa) {
+    /**
+     * Gắn số lượt khám cho từng ca bằng 1 câu query đếm cho mọi ca.
+     *
+     * @param kemEmail true chỉ cho lịch toàn viện của quản trị viên: kèm email đăng nhập của bác sĩ
+     */
+    private List<CaLamViecResponse> kemSoLuot(List<LichLamViec> cacCa, boolean kemEmail) {
         if (cacCa.isEmpty()) {
             return List.of();
         }
         Map<Long, SoLuotCuaCa> soLuotTheoCa = lichLamViecRepository
                 .demLuotTheoCa(cacCa.stream().map(LichLamViec::getId).toList()).stream()
                 .collect(Collectors.toMap(SoLuotCuaCa::getIdLichLamViec, Function.identity()));
-        return cacCa.stream().map(ca -> lichLamViecMapper.toResponse(ca, soLuotTheoCa.get(ca.getId()))).toList();
+        return cacCa.stream()
+                .map(ca -> kemEmail ? lichLamViecMapper.toQuanTriResponse(ca, soLuotTheoCa.get(ca.getId()))
+                        : lichLamViecMapper.toResponse(ca, soLuotTheoCa.get(ca.getId())))
+                .toList();
     }
 
 }

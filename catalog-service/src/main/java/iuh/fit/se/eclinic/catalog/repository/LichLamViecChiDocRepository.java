@@ -48,4 +48,21 @@ public interface LichLamViecChiDocRepository extends Repository<LichLamViec, Lon
             """)
     List<SoCaTheoPhong> demCaSapToiTheoPhong(Collection<Long> idCacPhong, LocalDate homNay, LocalTime gioHienTai);
 
+    interface SoCaTheoBacSi {
+
+        Long getIdBacSi();
+
+        long getSoCa();
+    }
+
+    /** Như {@link #demCaSapToi} cho nhiều bác sĩ; bác sĩ không có ca sắp tới không có dòng. */
+    @Query("""
+            select c.bacSi.id as idBacSi, count(c) as soCa from LichLamViec c
+            where c.bacSi.id in :idCacBacSi
+              and c.trangThai = iuh.fit.se.eclinic.common.enums.TrangThaiLichLamViec.HOAT_DONG
+              and (c.ngayLamViec > :homNay or (c.ngayLamViec = :homNay and c.gioBatDau > :gioHienTai))
+            group by c.bacSi.id
+            """)
+    List<SoCaTheoBacSi> demCaSapToiTheoBacSi(Collection<Long> idCacBacSi, LocalDate homNay, LocalTime gioHienTai);
+
 }

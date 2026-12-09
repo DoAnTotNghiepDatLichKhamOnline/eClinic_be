@@ -46,6 +46,12 @@ public class KhoiTaoDuLieuMauLonRunner implements ApplicationRunner {
         } catch (RuntimeException e) {
             log.error("Bổ sung lịch sử khám mẫu thất bại, service vẫn chạy bình thường", e);
         }
+        // Sau lịch sử khám: cần lượt khám đã hoàn thành chưa có đánh giá
+        try {
+            log.info("Đã bổ sung {} đánh giá mẫu", duLieuMauLonService.boSungDanhGiaDaDang());
+        } catch (RuntimeException e) {
+            log.error("Bổ sung đánh giá mẫu thất bại, service vẫn chạy bình thường", e);
+        }
     }
 
 }

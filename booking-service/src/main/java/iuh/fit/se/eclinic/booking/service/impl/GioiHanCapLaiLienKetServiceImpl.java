@@ -27,6 +27,12 @@ public class GioiHanCapLaiLienKetServiceImpl implements GioiHanCapLaiLienKetServ
         kiemTra("cap-lai:ma:" + maTraCuu.trim().toUpperCase(Locale.ROOT), capLaiLienKetProperties.soLanToiDaMoiMa());
     }
 
+    @Override
+    public void ghiNhanTheoSoDienThoai(String soDienThoai, String diaChiIp) {
+        kiemTra("cap-lai:ip:" + diaChiIp, capLaiLienKetProperties.soLanToiDaMoiIp());
+        kiemTra("cap-lai:sdt:" + soDienThoai.trim(), capLaiLienKetProperties.soLanToiDaMoiMa());
+    }
+
     private void kiemTra(String khoa, int toiDa) {
         long conLaiGiay;
         try {

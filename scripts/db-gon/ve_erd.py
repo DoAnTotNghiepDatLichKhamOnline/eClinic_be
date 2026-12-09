@@ -17,7 +17,7 @@ GHI_CHU = {
     ("bac_si", "anh_id_cuoi"): "id ảnh lớn nhất đã cấp",
     ("ho_so_benh_nhan", "tu_choi_lien_ket"): "JSON: các lần từ chối liên kết",
     ("ho_so_benh_an", "ma_icd_chinh"): "mã trong danh-muc/icd10.tsv",
-    ("lich_su_thay_doi", "loai"): "LICH_HEN | CA_LAM_VIEC | CAU_HINH | BENH_AN",
+    ("lich_su_thay_doi", "loai"): "LICH_HEN | CA_LAM_VIEC | CAU_HINH | BENH_AN | DANH_GIA",
     ("hang_cho_gui", "hang"): "SU_KIEN | EMAIL_GUI",
 }
 
