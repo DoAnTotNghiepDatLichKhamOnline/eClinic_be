@@ -81,6 +81,16 @@ public class LichCuaBacSiController {
         return PhanHoiApi.ok(lichLamViecService.traCuuLichHen(NguoiDungHienTai.layIdTaiKhoan(), ma));
     }
 
+    @Operation(summary = "Lịch hẹn của tôi với người bệnh của 1 phiếu khám (mã phiếu khám 43 ký tự, kể cả phiếu của bác sĩ"
+            + " khác), chọn như mã người bệnh: lịch đã xác nhận hôm nay, rồi lịch sắp tới, rồi lịch gần nhất. Chỉ trả lịch"
+            + " hẹn của tôi, không bao giờ trả lịch hẹn của bác sĩ khác. Mã sai dạng, không có phiếu khám hoặc tôi không có"
+            + " lịch hẹn với người bệnh đó -> 404")
+    @GetMapping("/lich-hen/tra-cuu/cung-benh-nhan")
+    public PhanHoiApi<LichHenTrongCaResponse> lichHenCuaToiCungBenhNhan(@RequestParam String maPhieuKham) {
+        return PhanHoiApi.ok(
+                lichLamViecService.lichHenCuaToiCungBenhNhan(NguoiDungHienTai.layIdTaiKhoan(), maPhieuKham));
+    }
+
     @Operation(summary = "Lịch hẹn của tôi trong 1 ngày (mặc định hôm nay) theo giờ khám, mọi trạng thái, kèm thông tin"
             + " bệnh nhân; lọc theo ca, số thứ tự, họ tên bệnh nhân (không xét dấu, hoa/thường)")
     @GetMapping("/lich-hen")

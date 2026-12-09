@@ -6,4 +6,7 @@ public interface GioiHanCapLaiLienKetService {
     /** Ghi nhận 1 lần gửi (đúng hay sai SĐT đều tính). */
     void ghiNhan(String maTraCuu, String diaChiIp);
 
+    /** Như {@link #ghiNhan} khi khách không nhập mã tra cứu: đếm theo SĐT thay cho mã (cùng số lần tối đa mỗi mã). */
+    void ghiNhanTheoSoDienThoai(String soDienThoai, String diaChiIp);
+
 }

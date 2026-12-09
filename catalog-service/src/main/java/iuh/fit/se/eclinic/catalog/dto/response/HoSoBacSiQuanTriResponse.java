@@ -45,6 +45,8 @@ public record HoSoBacSiQuanTriResponse(
         List<String> giaiThuongEn,
         List<String> congTrinhNghienCuu,
         List<String> congTrinhNghienCuuEn,
+        List<String> chungChi,
+        List<String> chungChiEn,
         int phienBanHoSo,
         List<AnhBacSiQuanTriResponse> anh) {
 }

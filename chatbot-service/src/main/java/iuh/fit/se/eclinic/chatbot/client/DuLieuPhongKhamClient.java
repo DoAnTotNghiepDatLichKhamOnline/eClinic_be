@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.util.UriBuilder;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
@@ -42,6 +43,9 @@ public class DuLieuPhongKhamClient {
     private static final ParameterizedTypeReference<PhanHoiApi<List<CaKham>>> KIEU_CA_KHAM =
             new ParameterizedTypeReference<>() {
             };
+    private static final ParameterizedTypeReference<PhanHoiApi<List<NgayConCho>>> KIEU_NGAY_CON_CHO =
+            new ParameterizedTypeReference<>() {
+            };
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record BacSiCongKhai(Long id, String hoTen, String anhDaiDien, String hocVi, String chucVu,
@@ -50,6 +54,10 @@ public class DuLieuPhongKhamClient {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record NgaySomNhat(Long idBacSi, String ngay, long soChoConLai) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record NgayConCho(String ngay, long soChoConLai) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -123,6 +131,34 @@ public class DuLieuPhongKhamClient {
                 .body(KIEU_CA_KHAM)));
     }
 
+    /** Các ca còn đặt được của 1 ngày, của 1 bác sĩ hoặc của cả chuyên khoa (chỉ gửi bộ lọc khác null). */
+    public List<CaKham> khungGioTheoNgay(LocalDate ngay, Long idBacSi, Long idChuyenKhoa) {
+        return duLieu(goi("booking-service", () -> booking.get()
+                .uri(uri -> boLoc(uri.path("/api/booking/khung-gio").queryParam("ngay", ngay.toString()), idBacSi,
+                        idChuyenKhoa).build())
+                .retrieve()
+                .body(KIEU_CA_KHAM)));
+    }
+
+    /** Các ngày có ca từ {@code tuNgay} tới hết khoảng đặt trước được, kèm số chỗ còn lại (0 = hết chỗ). */
+    public List<NgayConCho> ngayConCho(LocalDate tuNgay, Long idBacSi, Long idChuyenKhoa) {
+        return duLieu(goi("booking-service", () -> booking.get()
+                .uri(uri -> boLoc(uri.path("/api/booking/khung-gio/ngay-con-cho")
+                        .queryParam("tuNgay", tuNgay.toString()), idBacSi, idChuyenKhoa).build())
+                .retrieve()
+                .body(KIEU_NGAY_CON_CHO)));
+    }
+
+    private static UriBuilder boLoc(UriBuilder uri, Long idBacSi, Long idChuyenKhoa) {
+        if (idBacSi != null) {
+            uri.queryParam("idBacSi", idBacSi);
+        }
+        if (idChuyenKhoa != null) {
+            uri.queryParam("idChuyenKhoa", idChuyenKhoa);
+        }
+        return uri;
+    }
+
     static <T> T goi(String dichVu, Supplier<T> lenh) {
         try {
             return lenh.get();
@@ -143,9 +179,13 @@ public class DuLieuPhongKhamClient {
     }
 
     static RestClient taoRestClient(String url) {
+        return taoRestClient(url, CHO_PHAN_HOI);
+    }
+
+    static RestClient taoRestClient(String url, Duration choPhanHoi) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(CHO_KET_NOI);
-        factory.setReadTimeout(CHO_PHAN_HOI);
+        factory.setReadTimeout(choPhanHoi);
         return RestClient.builder()
                 .requestFactory(factory)
                 .baseUrl(url)

@@ -24,12 +24,21 @@ public class LoiNhacHeThong {
     /** Mở đầu dòng ghi chú server gắn vào câu trả lời cũ khi gửi lại lịch sử cho mô hình. */
     public static final String GHI_CHU_DA_HIEN = "[DATA SHOWN TO THE USER WITH THIS ANSWER]";
 
+    /**
+     * Lượt "người dùng" server thêm khi câu trả lời của mô hình chỉ có dòng ghi chú, để hỏi lại 1 lần. Không chứa dấu
+     * hiệu ghi chú hay dòng nào của {@link #DAU_HIEU_LO}.
+     */
+    public static final String NHAC_TRA_LOI = "(Automatic check, not written by the user: your last reply contained no"
+            + " text for the user. Answer the user's last message now, in plain text, following the language rules. Do"
+            + " not write any bracketed note line.)";
+
     private static final String TEP = "chatbot/loi-nhac-he-thong.txt";
     private static final String TEP_CO_CA_NHAN = "chatbot/du-lieu-ca-nhan-co.txt";
     private static final String TEP_KHONG_CA_NHAN = "chatbot/du-lieu-ca-nhan-khong.txt";
     /** Các dòng chỉ có trong chỉ dẫn: câu trả lời chứa 1 dòng là mô hình đang chép lại chỉ dẫn. */
     private static final List<String> DAU_HIEU_LO = List.of("WHAT YOU HELP WITH", "WHAT YOU KNOW ABOUT THE SITE",
-            "SPECIALTIES OF THIS CLINIC", "LOOKING UP DOCTORS AND FREE TIMES", GHI_CHU_DA_HIEN);
+            "SPECIALTIES OF THIS CLINIC", "LOOKING UP DOCTORS AND FREE TIMES", "BOOKING FOR THE USER",
+            "BOOKING FROM A TICKET CODE", GHI_CHU_DA_HIEN);
     private static final int SO_CHUYEN_KHOA_TOI_DA = 40;
     private static final int DO_DAI_TOI_DA = 600;
 
@@ -66,6 +75,18 @@ public class LoiNhacHeThong {
                         homNay + " (" + homNay.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH) + ")")
                 .replace("{{DU_LIEU_CA_NHAN}}", coCaNhan ? this.coCaNhan : khongCaNhan)
                 .replace("{{CHUYEN_KHOA}}", danhSach.toString().stripTrailing());
+    }
+
+    /**
+     * Phần câu trả lời trước dòng ghi chú đầu tiên (mô hình đôi khi chép dòng ghi chú theo lịch sử), đã bỏ khoảng trắng
+     * hai đầu; null giữ null.
+     */
+    public static String boGhiChu(String traLoi) {
+        if (traLoi == null) {
+            return null;
+        }
+        int viTri = traLoi.indexOf(GHI_CHU_DA_HIEN);
+        return (viTri < 0 ? traLoi : traLoi.substring(0, viTri)).strip();
     }
 
     /** Câu trả lời có chép lại 1 phần chỉ dẫn này không. */

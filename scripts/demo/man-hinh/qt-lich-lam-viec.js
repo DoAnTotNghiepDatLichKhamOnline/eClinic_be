@@ -1,4 +1,4 @@
-// Màn hình UI: Schedule Management (Admin) — lịch làm việc toàn viện
+// Màn hình UI: Work Schedule Management (Admin) — lịch làm việc toàn viện
 // Đường dẫn:  /admin/schedule-management
 // Vai trò:    QUAN_TRI_VIEN
 // API:
@@ -18,8 +18,9 @@
 //   POST /api/booking/quan-tri/lich-lam-viec/{id}/huy          { lyDo } -> { ca, soLichHenCanDoi }: lịch hẹn còn hiệu lực
 //        của ca được giữ và đánh dấu canDoiLich, bệnh nhân được báo
 //   GET  /api/booking/quan-tri/lich-lam-viec/can-doi-lich      lịch hẹn đang chờ bệnh nhân đổi lịch (TrangDuLieu)
-//   GET  /api/booking/quan-tri/yeu-cau-doi-lich?trangThai=&tatCa=&trang=&kichThuoc=   yêu cầu đổi ca / xin nghỉ (mặc định
-//        CHO_DUYET), mỗi dòng kèm ca và ca.soLuotDaDat
+//   GET  /api/booking/quan-tri/yeu-cau-doi-lich?trangThai=&quaHan=&tatCa=&trang=&kichThuoc=   yêu cầu đổi ca / xin nghỉ
+//        (mặc định CHO_DUYET còn duyệt được; quaHan=true = quá hạn duyệt, ca đã bắt đầu), mỗi dòng kèm ca, ca.soLuotDaDat
+//        và quaHanDuyet; duyệt yêu cầu quá hạn -> 409 YEU_CAU_QUA_HAN_DUYET
 //   POST /api/booking/quan-tri/yeu-cau-doi-lich/{id}/duyet     { ghiChu? }: xin nghỉ -> hủy ca; đổi ca -> hủy ca cũ + xếp ca
 //        mới (chỉ khác phòng thì đổi phòng tại chỗ); ca mới trùng giờ -> 409 TRUNG_LICH_LAM_VIEC, yêu cầu vẫn chờ duyệt
 //        nhường ca -> ca và lịch hẹn chuyển sang bác sĩ nhận (lịch hẹn mang daDoiBacSi, bệnh nhân được báo + email); bác sĩ
@@ -296,9 +297,10 @@
             yc.bacSiNhan ? '→ ' + tenBacSi(yc.bacSiNhan)
                 : yc.ngayMongMuon ? `${ngayVn(yc.ngayMongMuon)} ${gioPhut(yc.gioBatDauMongMuon)}–${gioPhut(yc.gioKetThucMongMuon)}`
                 + (yc.phongKhamMongMuon ? ' · ' + tenPhong(yc.phongKhamMongMuon) : '') : null,
-            yc.lyDo, TRANG_THAI_YEU_CAU[yc.trangThai], yc.ghiChuXuLy || yc.ghiChuBacSiNhan,
-            yc.trangThai === 'CHO_DUYET' ? [nut(t('Duyệt', 'Approve'), () => xuLy(yc, 'duyet', false)), nut(t('Từ chối', 'Reject'), () => xuLy(yc, 'tu-choi', true), 'nguy-hiem nho'),
-                yc.maNhom ? nut(t('Duyệt cả nhóm', 'Approve group'), () => xuLyNhom(yc, 'duyet')) : null,
+            yc.lyDo, TRANG_THAI_YEU_CAU[yc.trangThai] + (yc.quaHanDuyet ? t(' (quá hạn duyệt)', ' (past approval date)') : ''),
+            yc.ghiChuXuLy || yc.ghiChuBacSiNhan,
+            yc.trangThai === 'CHO_DUYET' ? [yc.quaHanDuyet ? null : nut(t('Duyệt', 'Approve'), () => xuLy(yc, 'duyet', false)), nut(t('Từ chối', 'Reject'), () => xuLy(yc, 'tu-choi', true), 'nguy-hiem nho'),
+                yc.maNhom && !yc.quaHanDuyet ? nut(t('Duyệt cả nhóm', 'Approve group'), () => xuLyNhom(yc, 'duyet')) : null,
                 yc.maNhom ? nut(t('Từ chối cả nhóm', 'Reject group'), () => xuLyNhom(yc, 'tu-choi'), 'nguy-hiem nho') : null] : null,
         ]))));
     }
@@ -353,7 +355,7 @@
     dangKy({
         duongDan: '/admin/schedule-management',
         vaiTro: 'QUAN_TRI_VIEN',
-        tieuDe: cap('Quản lý lịch làm việc', 'Schedule Management'),
+        tieuDe: cap('Quản lý lịch làm việc', 'Work Schedule Management'),
         async ve(khung) {
             khuon(khung, `
                 <section>
@@ -368,7 +370,7 @@
                         <div><label>${t('Số phút mỗi lượt (t), N x t ≤ 60', 'Minutes per visit slot (t), N x t ≤ 60')}</label><input name="thoiLuongLuotPhut" type="number" min="1" max="60" value="10" required></div>
                         <div class="ca-dong"><label>${t('Lặp lại vào các thứ (bỏ trống = chỉ 1 ca)', 'Repeat on weekdays (none checked = a single shift)')}</label>
                             <span id="qt-tao-thu"></span></div>
-                        <div><label>${t('Lặp lại đến ngày', 'Repeat until')}</label><input name="denNgay" type="date"></div>
+                        <div><label>${t('Lặp lại đến ngày (bỏ trống = hết khung xếp lịch)', 'Repeat until (blank = end of the scheduling window)')}</label><input name="denNgay" type="date"></div>
                         <button>${t('Xếp ca', 'Schedule shift')}</button>
                     </form>
                     <p id="qt-tao-gio-tuan" class="ghi-chu"></p>

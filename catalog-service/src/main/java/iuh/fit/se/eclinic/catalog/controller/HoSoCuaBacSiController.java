@@ -48,8 +48,10 @@ public class HoSoCuaBacSiController {
         return PhanHoiApi.ok(hoSoCuaBacSiService.layHoSo(NguoiDungHienTai.layIdTaiKhoan()));
     }
 
-    @Operation(summary = "Sửa phần hồ sơ của tôi: giới thiệu ngắn, tiểu sử, ngôn ngữ khám, giải thưởng, công trình nghiên"
-            + " cứu (ghi đè các mục này, bỏ trống là xoá; mục khác giữ nguyên). 409 DU_LIEU_DA_THAY_DOI nếu phienBan đã cũ")
+    @Operation(summary = "Sửa phần hồ sơ của tôi, cả 2 ngôn ngữ: giới thiệu ngắn, tiểu sử, ngôn ngữ khám, quá trình đào"
+            + " tạo, quá trình công tác, lĩnh vực khám chữa, giải thưởng, công trình nghiên cứu (ghi đè các mục này, bỏ"
+            + " trống là xoá; giấy phép, học vị/chức vụ, năm hành nghề, chứng chỉ giữ nguyên)."
+            + " 409 DU_LIEU_DA_THAY_DOI nếu phienBan đã cũ")
     @PutMapping("/ho-so")
     public PhanHoiApi<HoSoBacSiQuanTriResponse> capNhatHoSo(@Valid @RequestBody CapNhatHoSoCuaToiRequest request) {
         return PhanHoiApi.ok(hoSoCuaBacSiService.capNhatHoSo(NguoiDungHienTai.layIdTaiKhoan(), request),

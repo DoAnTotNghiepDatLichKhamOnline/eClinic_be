@@ -104,7 +104,7 @@ public class ChatbotServiceImpl implements ChatbotService {
 
     @Override
     public TraLoiResponse guiTinNhan(Long idPhien, String maKhach, String noiDung, String diaChiIp) {
-        NguoiHoi nguoiHoi = nguoiHoi(kiemTraChuPhien(idPhien, maKhach));
+        NguoiHoi nguoiHoi = nguoiHoi(kiemTraChuPhien(idPhien, maKhach), diaChiIp);
         gioiHanChatService.ghiNhanTinNhan(chuThe(idTaiKhoanHienTai(), diaChiIp));
         String cauHoi = noiDung.strip();
 
@@ -119,6 +119,13 @@ public class ChatbotServiceImpl implements ChatbotService {
             if (cuaMoHinh.canDongY()) {
                 loai = LoaiTinNhanChat.CAN_DONG_Y;
                 traLoi = cauCoDinh("chatbot.canDongY");
+            } else if ((laNgoaiPhamVi(cuaMoHinh.noiDung()) || loiNhacHeThong.biLo(cuaMoHinh.noiDung()))
+                    && khoaCauDuPhong(cuaMoHinh.goiY()) != null) {
+                // Lịch đã đặt thật, khung đề xuất hay nút chọn ngày: không giấu thẻ sau câu từ chối, kẻo người dùng
+                // gửi lại và đặt trùng, hoặc trả lời "đồng ý" mà không biết đồng ý gì
+                loai = LoaiTinNhanChat.TRA_LOI;
+                traLoi = cauCoDinh(khoaCauDuPhong(cuaMoHinh.goiY()));
+                goiY = tinNhanChatMapper.ghiGoiY(cuaMoHinh.goiY());
             } else if (laNgoaiPhamVi(cuaMoHinh.noiDung()) || loiNhacHeThong.biLo(cuaMoHinh.noiDung())) {
                 // Mô hình từ chối thì bỏ cả gợi ý; câu chép lại chỉ dẫn hệ thống cũng bị thay bằng câu từ chối
                 loai = LoaiTinNhanChat.NGOAI_PHAM_VI;
@@ -150,28 +157,79 @@ public class ChatbotServiceImpl implements ChatbotService {
 
         GoiYResponse.ChuyenKhoa chuyenKhoa = null;
         GoiYResponse.ChuyenKhoa chuyenKhoaCuaLich = null;
+        GoiYResponse.ChuyenKhoa chuyenKhoaCuaDatLich = null;
         List<GoiYResponse.BacSi> bacSi = List.of();
         List<GoiYResponse.LichKham> lichKham = List.of();
         List<GoiYResponse.LichHenCuaToi> lichHenCuaToi = null;
         List<GoiYResponse.LanKham> lanKham = null;
+        GoiYResponse.LichHenCuaToi lichHenDaDat = null;
+        GoiYResponse.ChonNgayKhac chonNgayKhac = null;
+        GoiYResponse.DeXuatDatLai deXuatDatLai = null;
+        boolean daGoiDatLich = false;
+        boolean daNhacLai = false;
         int soTraCuu = 0;
         for (int lan = 1; lan <= properties.soLanGoiMoHinhToiDa(); lan++) {
             Duration conLai = Duration.ofNanos(hanChot - System.nanoTime());
             if (conLai.compareTo(THOI_GIAN_TOI_THIEU) < 0) {
                 log.warn("Chatbot hết thời gian cho 1 tin nhắn sau {} lần gọi mô hình", lan - 1);
+                TraLoiMoHinh duPhong = duPhong(lichHenCuaToi, lanKham, lichHenDaDat, chonNgayKhac, deXuatDatLai);
+                if (duPhong != null) {
+                    return duPhong;
+                }
                 throw new LoiNghiepVu(MaLoi.CHATBOT_KHONG_KHA_DUNG);
             }
             boolean lanCuoi = lan == properties.soLanGoiMoHinhToiDa();
-            gioiHanChatService.ghiNhanGoiMoHinh();
-            PhanHoiMoHinh phanHoi = moHinhNgonNgu.traLoi(loiNhac, hoiThoai, traCuuPhongKham.congCu(nguoiHoi), !lanCuoi,
-                    conLai.compareTo(properties.thoiGianCho()) < 0 ? conLai : properties.thoiGianCho());
+            PhanHoiMoHinh phanHoi;
+            try {
+                gioiHanChatService.ghiNhanGoiMoHinh();
+                phanHoi = moHinhNgonNgu.traLoi(loiNhac, hoiThoai, traCuuPhongKham.congCu(nguoiHoi), !lanCuoi,
+                        conLai.compareTo(properties.thoiGianCho()) < 0 ? conLai : properties.thoiGianCho());
+            } catch (RuntimeException ex) {
+                // Đã đặt lịch thật (hay đã đề xuất / đã từ chối đặt) thì không trả 503: người dùng sẽ gửi lại và đặt
+                // trùng, hoặc mất thẻ đề xuất
+                TraLoiMoHinh duPhong = duPhong(lichHenCuaToi, lanKham, lichHenDaDat, chonNgayKhac, deXuatDatLai);
+                if (duPhong != null) {
+                    log.warn("Chatbot: mô hình lỗi sau khi đã gọi hàm đặt lịch, trả câu cố định ({})",
+                            ex.getClass().getSimpleName());
+                    return duPhong;
+                }
+                throw ex;
+            }
             if (phanHoi.goiCongCu().isEmpty() || (lanCuoi && phanHoi.coNoiDung())) {
-                GoiYResponse.ChuyenKhoa cuaGoiY = chuyenKhoa != null ? chuyenKhoa : chuyenKhoaCuaLich;
-                boolean coGoiY = cuaGoiY != null || !bacSi.isEmpty() || !lichKham.isEmpty() || lichHenCuaToi != null
-                        || lanKham != null;
+                // Bỏ dòng ghi chú hệ thống mô hình chép theo lịch sử (và mọi thứ sau nó)
+                String noiDung = LoiNhacHeThong.boGhiChu(phanHoi.noiDung());
+                boolean chiCoGhiChu = phanHoi.coNoiDung() && (noiDung == null || noiDung.isBlank());
+                if (chiCoGhiChu && !lanCuoi && !daNhacLai) {
+                    // Câu trả lời chỉ có ghi chú: hỏi lại 1 lần, không gửi lại câu hỏng để mô hình không lặp theo
+                    daNhacLai = true;
+                    log.info("Chatbot: câu trả lời chỉ có ghi chú, hỏi lại 1 lần");
+                    hoiThoai.add(LuotChat.nguoiDung(LoiNhacHeThong.NHAC_TRA_LOI));
+                    continue;
+                }
                 log.debug("Chatbot trả lời sau {} lần gọi mô hình, {} lần tra cứu", lan, soTraCuu);
-                return new TraLoiMoHinh(phanHoi.noiDung(),
-                        coGoiY ? new GoiYResponse(cuaGoiY, bacSi, lichKham, lichHenCuaToi, lanKham) : null, false);
+                if (lichHenDaDat != null) {
+                    return noiDung == null || noiDung.isBlank()
+                            ? duPhong(lichHenCuaToi, lanKham, lichHenDaDat, chonNgayKhac, deXuatDatLai)
+                            : new TraLoiMoHinh(noiDung, goiYDaDat(lichHenCuaToi, lanKham, lichHenDaDat), false);
+                }
+                GoiYResponse.ChuyenKhoa cuaGoiY = chuyenKhoaCuaDatLich != null ? chuyenKhoaCuaDatLich
+                        : chuyenKhoa != null ? chuyenKhoa : chuyenKhoaCuaLich;
+                boolean coGoiY = cuaGoiY != null || !bacSi.isEmpty() || !lichKham.isEmpty() || lichHenCuaToi != null
+                        || lanKham != null || chonNgayKhac != null || deXuatDatLai != null;
+                GoiYResponse goiY = coGoiY ? new GoiYResponse(cuaGoiY, bacSi, lichKham, lichHenCuaToi, lanKham, null,
+                        chonNgayKhac, deXuatDatLai) : null;
+                if (noiDung == null || noiDung.isBlank()) {
+                    TraLoiMoHinh duPhong = duPhong(lichHenCuaToi, lanKham, null, chonNgayKhac, deXuatDatLai);
+                    if (duPhong != null) {
+                        return duPhong;
+                    }
+                    if (chiCoGhiChu && goiY != null) {
+                        // Hỏi lại vẫn chỉ có ghi chú: giữ thẻ bác sĩ, khung giờ với câu cố định
+                        return new TraLoiMoHinh(cauCoDinh("chatbot.xemGoiY"), goiY, false);
+                    }
+                    return new TraLoiMoHinh(phanHoi.noiDung(), goiY, false);
+                }
+                return new TraLoiMoHinh(noiDung, goiY, false);
             }
             if (lanCuoi) {
                 break;
@@ -180,9 +238,17 @@ public class ChatbotServiceImpl implements ChatbotService {
             int thuTu = 0;
             for (GoiCongCu goi : phanHoi.goiCongCu()) {
                 // Mọi lời gọi đều phải có kết quả gửi lại, kể cả lời gọi thừa
-                TraCuuPhongKham.KetQua ketQua = ++thuTu <= SO_TRA_CUU_MOI_LUOT
-                        ? traCuuPhongKham.thucHien(goi.ten(), goi.thamSo(), nguoiHoi)
-                        : traCuuPhongKham.thucHien(null, null, nguoiHoi);
+                TraCuuPhongKham.KetQua ketQua;
+                boolean laDatLich = TraCuuPhongKham.laDatLich(goi.ten());
+                if (++thuTu > SO_TRA_CUU_MOI_LUOT) {
+                    ketQua = traCuuPhongKham.thucHien(null, null, nguoiHoi);
+                } else if (laDatLich && daGoiDatLich) {
+                    // Tối đa 1 lần đặt lịch mỗi tin nhắn: lần thứ 2 không tới booking-service
+                    ketQua = traCuuPhongKham.motLanDatMoiTinNhan();
+                } else {
+                    ketQua = traCuuPhongKham.thucHien(goi.ten(), goi.thamSo(), nguoiHoi);
+                    daGoiDatLich |= laDatLich;
+                }
                 if (ketQua.canDongY()) {
                     // Chưa đọc gì của bệnh nhân; dừng hẳn, không gửi gì thêm cho mô hình
                     return new TraLoiMoHinh(null, null, true);
@@ -204,10 +270,68 @@ public class ChatbotServiceImpl implements ChatbotService {
                 if (ketQua.lanKham() != null) {
                     lanKham = ketQua.lanKham();
                 }
+                if (ketQua.lichHenDaDat() != null) {
+                    lichHenDaDat = ketQua.lichHenDaDat();
+                } else if (TraCuuPhongKham.DAT_LICH_CHO_TOI.equals(goi.ten()) && ketQua.chuyenKhoa() != null) {
+                    // Không đặt được: nút "đặt lịch chuyên khoa này" để người dùng tự chọn giờ
+                    chuyenKhoaCuaDatLich = ketQua.chuyenKhoa();
+                }
+                if (ketQua.chonNgayKhac() != null) {
+                    chonNgayKhac = ketQua.chonNgayKhac();
+                }
+                if (ketQua.deXuatDatLai() != null) {
+                    deXuatDatLai = ketQua.deXuatDatLai();
+                }
             }
         }
         log.warn("Chatbot: mô hình vẫn xin tra cứu sau {} lần gọi", properties.soLanGoiMoHinhToiDa());
+        TraLoiMoHinh duPhong = duPhong(lichHenCuaToi, lanKham, lichHenDaDat, chonNgayKhac, deXuatDatLai);
+        if (duPhong != null) {
+            return duPhong;
+        }
         throw new LoiNghiepVu(MaLoi.CHATBOT_KHONG_KHA_DUNG);
+    }
+
+    /**
+     * Câu cố định kèm thẻ khi mô hình không trả lời được sau khi hàm đặt lịch đã chạy: đã đặt, đã đề xuất khung đặt lại,
+     * hay không đặt (nút chọn ngày khác). null khi không có gì như vậy để giữ.
+     */
+    private TraLoiMoHinh duPhong(List<GoiYResponse.LichHenCuaToi> lichHenCuaToi, List<GoiYResponse.LanKham> lanKham,
+            GoiYResponse.LichHenCuaToi lichHenDaDat, GoiYResponse.ChonNgayKhac chonNgayKhac,
+            GoiYResponse.DeXuatDatLai deXuatDatLai) {
+        if (lichHenDaDat != null) {
+            return new TraLoiMoHinh(cauCoDinh("chatbot.daDatLich"), goiYDaDat(lichHenCuaToi, lanKham, lichHenDaDat),
+                    false);
+        }
+        if (deXuatDatLai != null) {
+            return new TraLoiMoHinh(cauCoDinh("chatbot.deXuatDatLai"),
+                    new GoiYResponse(null, List.of(), List.of(), null, null, null, null, deXuatDatLai), false);
+        }
+        if (chonNgayKhac != null) {
+            return new TraLoiMoHinh(cauCoDinh("chatbot.chonNgayKhac"),
+                    new GoiYResponse(null, List.of(), List.of(), null, null, null, chonNgayKhac, null), false);
+        }
+        return null;
+    }
+
+    /** Sau khi đặt lịch chỉ còn thẻ lịch vừa đặt (và thẻ "của tôi" nếu có), bỏ thẻ bác sĩ, khung giờ, đề xuất. */
+    private static GoiYResponse goiYDaDat(List<GoiYResponse.LichHenCuaToi> lichHenCuaToi,
+            List<GoiYResponse.LanKham> lanKham, GoiYResponse.LichHenCuaToi lichHenDaDat) {
+        return new GoiYResponse(null, List.of(), List.of(), lichHenCuaToi, lanKham, lichHenDaDat, null, null);
+    }
+
+    /** Khoá câu cố định thay cho câu bị gắn cờ mà vẫn phải giữ thẻ (cùng thứ tự như {@link #duPhong}); null = không. */
+    private static String khoaCauDuPhong(GoiYResponse goiY) {
+        if (goiY == null) {
+            return null;
+        }
+        if (goiY.lichHenDaDat() != null) {
+            return "chatbot.daDatLich";
+        }
+        if (goiY.deXuatDatLai() != null) {
+            return "chatbot.deXuatDatLai";
+        }
+        return goiY.chonNgayKhac() != null ? "chatbot.chonNgayKhac" : null;
     }
 
     @Override
@@ -236,11 +360,11 @@ public class ChatbotServiceImpl implements ChatbotService {
     }
 
     /** Người đang chat có được tra cứu lịch hẹn của mình không: tính năng bật, JWT bệnh nhân, đúng chủ phiên. */
-    private NguoiHoi nguoiHoi(ChuPhien chu) {
+    private NguoiHoi nguoiHoi(ChuPhien chu, String diaChiIp) {
         boolean duoc = properties.traCuuCaNhan() && chu.idTaiKhoan() != null && NguoiDungHienTai.daDangNhap()
                 && NguoiDungHienTai.layVaiTro() == VaiTro.BENH_NHAN
                 && chu.idTaiKhoan().equals(NguoiDungHienTai.layIdTaiKhoan());
-        return duoc ? new NguoiHoi(NguoiDungHienTai.layGiaTriToken(), true, chu.dongYDuLieuLuc() != null)
+        return duoc ? new NguoiHoi(NguoiDungHienTai.layGiaTriToken(), true, chu.dongYDuLieuLuc() != null, diaChiIp)
                 : NguoiHoi.KHONG_CO_DU_LIEU_CA_NHAN;
     }
 
@@ -321,7 +445,33 @@ public class ChatbotServiceImpl implements ChatbotService {
         if (goiY.lanKham() != null) {
             ghiChu.append(" the user's own finished visits were shown as cards;");
         }
+        GoiYResponse.LichHenCuaToi daDat = goiY.lichHenDaDat();
+        if (daDat != null) {
+            ghiChu.append(" an appointment was booked for the user on ").append(daDat.ngay()).append(' ')
+                    .append(gio(daDat.gioBatDauKhung())).append(" with ")
+                    .append(daDat.hoTenBacSi() == null ? "a doctor assigned by the clinic" : daDat.hoTenBacSi())
+                    .append(" (its card was shown with that answer; it exists, do not book it again);");
+        }
+        GoiYResponse.DeXuatDatLai deXuat = goiY.deXuatDatLai();
+        if (deXuat != null) {
+            String gioDeXuat = gio(deXuat.gioBatDauKhung());
+            ghiChu.append(" a rebook of missed appointment ").append(deXuat.maTraCuu())
+                    .append(" was proposed and NOT booked: doctor id ").append(deXuat.idBacSi()).append(' ')
+                    .append(deXuat.hoTenBacSi()).append(" on ").append(deXuat.ngay()).append(' ').append(gioDeXuat)
+                    .append("; if the user agrees call ").append(TraCuuPhongKham.DAT_LICH_THEO_MA)
+                    .append(" with maTraCuu ").append(deXuat.maTraCuu()).append(", ngay ").append(deXuat.ngay())
+                    .append(", gio ").append(gioDeXuat).append(", xacNhan yes;");
+        }
+        if (goiY.chonNgayKhac() != null) {
+            ghiChu.append(" nothing was booked for ").append(goiY.chonNgayKhac().maTraCuu())
+                    .append("; a button to pick another date on the booking page was shown;");
+        }
         return ghiChu.toString();
+    }
+
+    /** "2026-10-14T08:00:00" -> "08:00"; sai dạng thì giữ nguyên. */
+    private static String gio(String gioIso) {
+        return gioIso != null && gioIso.length() >= 16 && gioIso.charAt(10) == 'T' ? gioIso.substring(11, 16) : gioIso;
     }
 
     /** Mô hình có thể viết thêm chữ quanh dấu hiệu hoặc bỏ ngoặc vuông: có tên dấu hiệu là đủ. */

@@ -1,5 +1,7 @@
 package iuh.fit.se.eclinic.booking.repository;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -80,13 +82,35 @@ public interface YeuCauDoiLichRepository extends JpaRepository<YeuCauDoiLich, Lo
             """)
     Page<YeuCauDoiLich> timCuaBacSi(Long idBacSi, TrangThaiYeuCau trangThai, Pageable pageable);
 
-    /** Yêu cầu của mọi bác sĩ cho quản trị viên, gửi sớm nhất trước (xử lý theo thứ tự gửi); null = mọi trạng thái. */
+    /**
+     * Quá hạn duyệt (trên {@code y} và ca {@code l} của nó, tham số {@code :homNay}, {@code :gioHienTai}): ca không còn
+     * hoạt động hoặc đã bắt đầu, hoặc đổi ca có ca mong muốn đã bắt đầu. Cùng điều kiện với
+     * {@code YeuCauDoiLichServiceImpl.quaHanDuyet}, tức đúng những yêu cầu mà thao tác duyệt sẽ từ chối.
+     */
+    String QUA_HAN = """
+            l.trangThai <> iuh.fit.se.eclinic.common.enums.TrangThaiLichLamViec.HOAT_DONG
+            or l.ngayLamViec < :homNay or (l.ngayLamViec = :homNay and l.gioBatDau <= :gioHienTai)
+            or (y.loaiYeuCau = iuh.fit.se.eclinic.common.enums.LoaiYeuCauDoiLich.DOI_CA
+                and (y.ngayMongMuon < :homNay or (y.ngayMongMuon = :homNay and y.gioBatDauMongMuon <= :gioHienTai)))
+            """;
+
+    /**
+     * Yêu cầu của mọi bác sĩ cho quản trị viên, gửi sớm nhất trước (xử lý theo thứ tự gửi); {@code trangThai} null = mọi
+     * trạng thái. {@code quaHan} null = không lọc; true / false = chỉ yêu cầu quá hạn duyệt / chưa quá hạn (xem
+     * {@link #QUA_HAN}). Dùng CASE để yêu cầu không có ca mong muốn (cột null) vẫn được tính là chưa quá hạn.
+     */
     @Query(value = KEM_CHI_TIET + """
             where (:trangThai is null or y.trangThai = :trangThai)
+            and (:quaHan is null or (case when (""" + QUA_HAN + """
+            ) then true else false end) = :quaHan)
             order by y.ngayGui asc, y.id asc
             """, countQuery = """
-            select count(y) from YeuCauDoiLich y where (:trangThai is null or y.trangThai = :trangThai)
+            select count(y) from YeuCauDoiLich y join y.lichLamViec l
+            where (:trangThai is null or y.trangThai = :trangThai)
+            and (:quaHan is null or (case when (""" + QUA_HAN + """
+            ) then true else false end) = :quaHan)
             """)
-    Page<YeuCauDoiLich> timTatCa(TrangThaiYeuCau trangThai, Pageable pageable);
+    Page<YeuCauDoiLich> timTatCa(TrangThaiYeuCau trangThai, Boolean quaHan, LocalDate homNay, LocalTime gioHienTai,
+            Pageable pageable);
 
 }

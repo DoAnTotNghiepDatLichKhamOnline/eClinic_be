@@ -162,7 +162,7 @@ public class LichHenServiceImpl implements LichHenService {
             return lichHenRepository.timTheoMaLuotKham(maGon.toUpperCase(Locale.ROOT));
         }
         if (MaNguoiBenh.DANG.matcher(maGon).matches()) {
-            return hoSoNguoiBenhService.timTheoMa(maGon).flatMap(hoSo -> chonLichHen(hoSo.getId(), idBacSi));
+            return hoSoNguoiBenhService.timTheoMa(maGon).flatMap(hoSo -> chonLichHenCuaHoSo(hoSo.getId(), idBacSi));
         }
         if (DANG_MA_PHIEU_KHAM.matcher(maGon).matches()) {
             // 3 loại token cùng dạng: mã phiếu khám trước, rồi token QR hồ sơ, rồi mã sổ khám của 1 lượt.
@@ -174,7 +174,7 @@ public class LichHenServiceImpl implements LichHenService {
             }
             Optional<HoSoBenhNhan> hoSo = hoSoNguoiBenhService.timTheoMa(maGon);
             if (hoSo.isPresent()) {
-                return chonLichHen(hoSo.get().getId(), idBacSi);
+                return chonLichHenCuaHoSo(hoSo.get().getId(), idBacSi);
             }
             return hoSoBenhAnChiDocRepository.timTheoMaSoKham(maGon)
                     .filter(benhAn -> maGon.equals(benhAn.getMaTokenSoKham()))
@@ -183,12 +183,8 @@ public class LichHenServiceImpl implements LichHenService {
         return Optional.empty();
     }
 
-    /**
-     * Lịch hẹn của hồ sơ khi tra bằng mã người bệnh: lịch DA_XAC_NHAN hôm nay có giờ khám gần lúc này nhất, rồi lịch
-     * DA_XAC_NHAN sắp tới sớm nhất, rồi lịch có giờ khám muộn nhất. Lịch DA_XAC_NHAN đọc từ đầu ngày hôm nay, sớm nhất
-     * trước, nên hồ sơ có rất nhiều lịch tương lai vẫn không mất lịch hôm nay.
-     */
-    private Optional<LichHen> chonLichHen(Long idHoSo, Long idBacSi) {
+    @Override
+    public Optional<LichHen> chonLichHenCuaHoSo(Long idHoSo, Long idBacSi) {
         LocalDateTime bayGio = LocalDateTime.now();
         LocalDate homNay = bayGio.toLocalDate();
         List<LichHen> conHieuLuc = lichHenRepository.timCuaHoSoTuLuc(idHoSo, idBacSi, TrangThaiLichHen.DA_XAC_NHAN,

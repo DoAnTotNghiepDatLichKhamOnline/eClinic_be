@@ -1,6 +1,7 @@
 package iuh.fit.se.eclinic.identity.service.impl;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -56,14 +57,36 @@ public class MatKhauServiceImpl implements MatKhauService {
                 .filter(tk -> tk.getEmail() != null)
                 .filter(tk -> tokenLienKetService.giuCho(tk.getId(), MucDichLienKet.DAT_LAI_MAT_KHAU,
                         lienKetProperties.thoiGianChoGuiLai()))
-                .ifPresent(tk -> {
-                    // Sau khi giữ được khoá chờ; liên kết cũ hết hiệu lực
-                    String token = tokenLienKetService.tao(tk.getId(), MucDichLienKet.DAT_LAI_MAT_KHAU,
-                            lienKetProperties.thoiHanDatLaiMatKhau());
-                    eventPublisher.publishEvent(new EmailDatLaiMatKhauEvent(tk.getEmail(), tk.getHoTen(), token,
-                            tk.getNgonNgu()));
-                    log.info("Gửi liên kết đặt lại mật khẩu id={}", tk.getId());
-                });
+                .ifPresent(this::phatLienKetDatLai);
+    }
+
+    @Override
+    @Transactional
+    public void guiLienKetDatLaiMatKhau(TaiKhoan taiKhoan) {
+        Long id = taiKhoan.getId();
+        // Cùng khoá chờ với quenMatKhau: quản trị viên và người dùng không gửi trùng nhau trong thời gian chờ.
+        // Chỉ đường của quản trị viên báo 429 (quản trị viên đã biết tài khoản tồn tại)
+        if (!tokenLienKetService.giuCho(id, MucDichLienKet.DAT_LAI_MAT_KHAU, lienKetProperties.thoiGianChoGuiLai())) {
+            Duration conLai = tokenLienKetService.thoiGianChoConLai(id, MucDichLienKet.DAT_LAI_MAT_KHAU);
+            if (conLai.isZero()) {
+                // Khoá vừa hết hạn giữa 2 lệnh Redis: báo trọn thời gian chờ
+                conLai = lienKetProperties.thoiGianChoGuiLai();
+            }
+            // Làm tròn lên: còn 61 giây thì báo 2 phút
+            long phut = Math.max(1, (conLai.toSeconds() + 59) / 60);
+            throw new LoiNghiepVu(MaLoi.GUI_LAI_QUA_NHANH, "loi.GUI_LAI_QUA_NHANH.datLaiMatKhau",
+                    String.valueOf(phut));
+        }
+        phatLienKetDatLai(taiKhoan);
+    }
+
+    /** Gọi sau khi đã giữ được khoá chờ; liên kết cũ hết hiệu lực. */
+    private void phatLienKetDatLai(TaiKhoan tk) {
+        String token = tokenLienKetService.tao(tk.getId(), MucDichLienKet.DAT_LAI_MAT_KHAU,
+                lienKetProperties.thoiHanDatLaiMatKhau());
+        eventPublisher.publishEvent(new EmailDatLaiMatKhauEvent(tk.getEmail(), tk.getHoTen(), token,
+                tk.getNgonNgu()));
+        log.info("Gửi liên kết đặt lại mật khẩu id={}", tk.getId());
     }
 
     @Override

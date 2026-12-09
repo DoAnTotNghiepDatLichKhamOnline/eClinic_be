@@ -24,10 +24,11 @@ public class CapLaiLienKetController {
 
     private final CapLaiLienKetService capLaiLienKetService;
 
-    @Operation(summary = "Gửi lại liên kết phiếu khám (và sổ khám bệnh nếu đã khám) tới email của lịch hẹn khi maTraCuu +"
-            + " soDienThoai (đầy đủ SĐT liên hệ lúc đặt; có người giám hộ: SĐT người giám hộ) khớp. Luôn 200 cùng 1 câu,"
-            + " không bao giờ trả link. Mỗi mã tối đa 3 lần, mỗi IP 10 lần trong 1 giờ (đúng hay sai đều tính): vượt ->"
-            + " 429 GUI_LAI_QUA_NHANH kèm số phút còn lại. Lịch hẹn đã đổi: gửi phiếu của lịch mới nhất")
+    @Operation(summary = "Gửi lại liên kết phiếu khám (và sổ khám bệnh nếu đã khám) qua SMS và email của lịch hẹn khi"
+            + " soDienThoai (đầy đủ SĐT liên hệ lúc đặt; có người giám hộ: SĐT người giám hộ) khớp. maTraCuu không bắt"
+            + " buộc: bỏ trống thì gửi phiếu của lịch hẹn đặt gần nhất có SĐT này. Luôn 200 cùng 1 câu, không bao giờ trả"
+            + " link. Mỗi mã (hoặc mỗi SĐT khi không có mã) tối đa 3 lần, mỗi IP 10 lần trong 1 giờ (đúng hay sai đều"
+            + " tính): vượt -> 429 GUI_LAI_QUA_NHANH kèm số phút còn lại. Lịch hẹn đã đổi: gửi phiếu của lịch mới nhất")
     @PostMapping
     public PhanHoiApi<Void> capLai(@Valid @RequestBody KhachCapLaiLienKetRequest request,
             HttpServletRequest httpRequest) {

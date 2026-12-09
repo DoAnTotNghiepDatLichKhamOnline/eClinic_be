@@ -20,6 +20,7 @@ public record BacSiChiTietResponse(
         List<String> linhVucKhamChua,
         List<String> giaiThuong,
         List<String> congTrinhNghienCuu,
+        List<String> chungChi,
         List<String> ngonNguKham,
         String soGiayPhep,
         LocalDate ngayCapGiayPhep,

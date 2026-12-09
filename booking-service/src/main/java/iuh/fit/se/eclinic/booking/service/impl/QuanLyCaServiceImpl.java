@@ -636,7 +636,10 @@ public class QuanLyCaServiceImpl implements QuanLyCaService {
         }
     }
 
-    /** Ngày của ca đầu, rồi các ngày sau đó tới {@code denNgay} rơi vào các thứ đã chọn. */
+    /**
+     * Ngày của ca đầu, rồi các ngày sau đó tới {@code denNgay} rơi vào các thứ đã chọn.
+     * {@code denNgay} bỏ trống thì lặp tới hết khung xếp lịch (hôm nay + {@code soNgayXepTruocToiDa}).
+     */
     private List<LocalDate> cacNgay(TaoCaRequest request, LocalDate homNay) {
         List<LocalDate> cacNgay = new ArrayList<>();
         cacNgay.add(request.ngay());
@@ -644,15 +647,17 @@ public class QuanLyCaServiceImpl implements QuanLyCaService {
         if (lapLai == null) {
             return cacNgay;
         }
-        if (lapLai.denNgay().isBefore(request.ngay())) {
+        int soNgayXepTruocToiDa = cauHinhService.hienTai().soNgayXepTruocToiDa();
+        LocalDate hetKhung = homNay.plusDays(soNgayXepTruocToiDa);
+        LocalDate denNgay = lapLai.denNgay() != null ? lapLai.denNgay() : hetKhung;
+        if (denNgay.isBefore(request.ngay())) {
             throw new LoiNghiepVu(MaLoi.DU_LIEU_KHONG_HOP_LE, "loi.DU_LIEU_KHONG_HOP_LE.lapLaiDenNgay");
         }
-        int soNgayXepTruocToiDa = cauHinhService.hienTai().soNgayXepTruocToiDa();
-        if (lapLai.denNgay().isAfter(homNay.plusDays(soNgayXepTruocToiDa))) {
+        if (denNgay.isAfter(hetKhung)) {
             throw new LoiNghiepVu(MaLoi.DU_LIEU_KHONG_HOP_LE, "loi.DU_LIEU_KHONG_HOP_LE.caQuaXa", String.valueOf(soNgayXepTruocToiDa));
         }
         Set<Integer> cacThu = new HashSet<>(lapLai.cacThu());
-        for (LocalDate ngay = request.ngay().plusDays(1); !ngay.isAfter(lapLai.denNgay()); ngay = ngay.plusDays(1)) {
+        for (LocalDate ngay = request.ngay().plusDays(1); !ngay.isAfter(denNgay); ngay = ngay.plusDays(1)) {
             if (cacThu.contains(ngay.getDayOfWeek().getValue())) {
                 cacNgay.add(ngay);
             }

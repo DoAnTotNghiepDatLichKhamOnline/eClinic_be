@@ -11,7 +11,8 @@ import lombok.RequiredArgsConstructor;
 @Component @RequiredArgsConstructor
 public class MauSms {
     private static final Set<String> LICH_HEN = Set.of("email.datLich", "email.doiLich", "email.nhacLich",
-            "email.nhacLichChoXacNhan", "email.bacSiHuy", "email.doiBacSi", "email.canDoiLich", "email.quanTriHuy");
+            "email.nhacLichChoXacNhan", "email.bacSiHuy", "email.doiBacSi", "email.canDoiLich", "email.quanTriHuy",
+            "email.benhNhanHuy");
     private static final Set<String> TAI_KHAM = Set.of("email.taiKham", "email.taiKhamDoiNgay", "email.nhacTaiKham");
     private final SoanThongBao soanThongBao;
 
@@ -39,6 +40,7 @@ public class MauSms {
             case "email.doiBacSi" -> "Lich kham da thay doi bac si";
             case "email.canDoiLich" -> "Lich kham can duoc doi";
             case "email.bacSiHuy", "email.quanTriHuy" -> "Lich kham da bi huy";
+            case "email.benhNhanHuy" -> "Da huy lich kham theo yeu cau";
             case "email.nhacLich", "email.nhacLichChoXacNhan" -> "Nhac lich kham";
             case "email.capLaiLienKet" -> "Cap lai lien ket phieu kham";
             default -> "Thong tin lich kham";
@@ -49,6 +51,7 @@ public class MauSms {
             case "email.doiBacSi" -> "Doctor changed";
             case "email.canDoiLich" -> "Appointment needs rescheduling";
             case "email.bacSiHuy", "email.quanTriHuy" -> "Appointment cancelled";
+            case "email.benhNhanHuy" -> "Appointment cancelled at your request";
             case "email.nhacLich", "email.nhacLichChoXacNhan" -> "Appointment reminder";
             case "email.capLaiLienKet" -> "Appointment link renewed";
             default -> "Appointment update";

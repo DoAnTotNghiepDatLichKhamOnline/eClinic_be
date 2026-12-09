@@ -121,6 +121,8 @@ public enum MaLoi {
     YEU_CAU_DA_XU_LY(HttpStatus.CONFLICT),
     /** Yêu cầu nhường ca còn chờ bác sĩ nhận đồng ý: quản trị viên chưa duyệt / từ chối được. */
     YEU_CAU_CHO_DONG_NGHIEP(HttpStatus.CONFLICT),
+    /** Yêu cầu còn chờ nhưng ca / ca mong muốn đã bắt đầu: chỉ từ chối được. */
+    YEU_CAU_QUA_HAN_DUYET(HttpStatus.CONFLICT),
     LICH_HEN_CAN_DOI_LICH(HttpStatus.CONFLICT),
     /** Tổng giờ các ca của bác sĩ trong 1 tuần vượt cấu hình soGioToiDaMoiTuan. */
     VUOT_GIO_LAM_TUAN(HttpStatus.CONFLICT),

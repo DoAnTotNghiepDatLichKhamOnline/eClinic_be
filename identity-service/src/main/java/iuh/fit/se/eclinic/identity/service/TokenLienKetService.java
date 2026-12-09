@@ -30,6 +30,9 @@ public interface TokenLienKetService {
     /** Giữ khoá chờ; false nếu lần gửi trước chưa hết thời gian chờ. */
     boolean giuCho(Long idTaiKhoan, MucDichLienKet mucDich, Duration thoiGianCho);
 
+    /** Thời gian chờ còn lại của khoá giữ chỗ; ZERO nếu không còn. */
+    Duration thoiGianChoConLai(Long idTaiKhoan, MucDichLienKet mucDich);
+
     /** Huỷ token đang hiệu lực (nếu có) của tài khoản. */
     void huy(Long idTaiKhoan, MucDichLienKet mucDich);
 

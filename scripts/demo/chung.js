@@ -858,7 +858,7 @@ const THANH_BEN = {
     ],
     QUAN_TRI_VIEN: [
         [cap('Tổng quan', 'Dashboard'), '/admin/dashboard'],
-        [cap('Quản lý lịch làm việc', 'Schedule Management'), '/admin/schedule-management'],
+        [cap('Quản lý lịch làm việc', 'Work Schedule Management'), '/admin/schedule-management'],
         [cap('Danh mục y tế', 'Medical Catalog'), '/admin/medical-catalog'],
         [cap('Quản lý bác sĩ', 'Doctor Management'), '/admin/doctors'],
         [cap('Quản lý bệnh nhân', 'Patient Management'), '/admin/patients'],
@@ -945,7 +945,7 @@ let soChuaDoc = 0;
 // Màn hình mở khi bấm 1 thông báo
 function dichCuaThongBao(tb) {
     if (vaiTro() === 'BAC_SI') return tb.loai === 'LICH_HEN_MOI' || tb.loai === 'LICH_HEN_DA_DOI' ? '/doctor/upcoming-appointments' : '/doctor/work-schedule';
-    // Quản trị viên: YEU_CAU_DOI_LICH_MOI (tb.idYeuCau) -> bảng yêu cầu ở Schedule Management
+    // Quản trị viên: YEU_CAU_DOI_LICH_MOI (tb.idYeuCau) -> bảng yêu cầu ở Work Schedule Management
     if (vaiTro() === 'QUAN_TRI_VIEN') return '/admin/schedule-management';
     if (vaiTro() === 'BENH_NHAN' && tb.loai === 'NHAC_TAI_KHAM') return '/appointment';
     if (vaiTro() === 'BENH_NHAN') return '/patient/appointments' + (tb.maPhieuKham ? '?ma=' + encodeURIComponent(tb.maPhieuKham) : '');

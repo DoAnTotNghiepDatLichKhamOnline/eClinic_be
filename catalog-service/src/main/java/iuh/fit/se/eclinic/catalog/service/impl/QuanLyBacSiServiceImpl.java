@@ -27,6 +27,7 @@ import iuh.fit.se.eclinic.catalog.repository.ChuyenKhoaRepository;
 import iuh.fit.se.eclinic.catalog.repository.LichHenChiDocRepository;
 import iuh.fit.se.eclinic.catalog.repository.LichHenChiDocRepository.SoLuotTheoBacSi;
 import iuh.fit.se.eclinic.catalog.repository.LichLamViecChiDocRepository;
+import iuh.fit.se.eclinic.catalog.repository.LichLamViecChiDocRepository.SoCaTheoBacSi;
 import iuh.fit.se.eclinic.catalog.service.HoSoBacSiService;
 import iuh.fit.se.eclinic.catalog.service.QuanLyBacSiService;
 import iuh.fit.se.eclinic.common.dto.TrangDuLieu;
@@ -67,8 +68,13 @@ public class QuanLyBacSiServiceImpl implements QuanLyBacSiService {
         Map<Long, Long> soLuotDaKham = idCacBacSi.isEmpty() ? Map.of()
                 : lichHenChiDocRepository.demDaKham(idCacBacSi).stream()
                         .collect(Collectors.toMap(SoLuotTheoBacSi::getIdBacSi, SoLuotTheoBacSi::getSoLuot));
+        LocalDateTime bayGio = LocalDateTime.now();
+        Map<Long, Long> soCaSapToi = idCacBacSi.isEmpty() ? Map.of()
+                : lichLamViecChiDocRepository.demCaSapToiTheoBacSi(idCacBacSi, bayGio.toLocalDate(),
+                        bayGio.toLocalTime()).stream()
+                        .collect(Collectors.toMap(SoCaTheoBacSi::getIdBacSi, SoCaTheoBacSi::getSoCa));
         return TrangDuLieu.tu(ketQua.map(bacSi -> bacSiMapper.toDongQuanTri(bacSi,
-                soLuotDaKham.getOrDefault(bacSi.getId(), 0L))));
+                soLuotDaKham.getOrDefault(bacSi.getId(), 0L), soCaSapToi.getOrDefault(bacSi.getId(), 0L))));
     }
 
     @Override
@@ -82,6 +88,7 @@ public class QuanLyBacSiServiceImpl implements QuanLyBacSiService {
         if (soGiayPhep != null && bacSiRepository.existsBySoGiayPhep(soGiayPhep)) {
             throw new LoiNghiepVu(MaLoi.SO_GIAY_PHEP_DA_TON_TAI);
         }
+        // Hồ sơ đã được kiểm tra hết ở @Valid và ở trên, trước khi tài khoản tồn tại (email chào mừng không thu hồi được)
         // Tài khoản trước (identity-service kiểm tra email, số điện thoại), hồ sơ bác sĩ sau
         Long idTaiKhoan = taiKhoanClient.taoTaiKhoanBacSi(request.hoTen().trim(), request.email().trim(),
                 bacSiMapper.chuanHoa(request.soDienThoai()));
@@ -92,9 +99,7 @@ public class QuanLyBacSiServiceImpl implements QuanLyBacSiService {
                 bacSi.setTaiKhoan(entityManager.getReference(TaiKhoan.class, idTaiKhoan));
                 bacSi.setChuyenKhoa(entityManager.getReference(ChuyenKhoa.class, idChuyenKhoa));
                 bacSi.setSoGiayPhep(soGiayPhep);
-                bacSi.setHocVi(bacSiMapper.chuanHoa(request.hocVi()));
-                bacSi.setChucVu(bacSiMapper.chuanHoa(request.chucVu()));
-                bacSi.setNamBatDauHanhNghe(request.namBatDauHanhNghe());
+                bacSiMapper.capNhatHoSo(bacSi, request.hoSoBanDau());
                 return bacSiRepository.saveAndFlush(bacSi).getId();
             });
         } catch (RuntimeException ex) {
@@ -174,6 +179,11 @@ public class QuanLyBacSiServiceImpl implements QuanLyBacSiService {
                         bayGio.toLocalTime()));
     }
 
+    /**
+     * Bước 1 là điểm không quay lui: sau khi commit, việc còn lại được làm tiếp bằng cách gọi lại (cả hai bước sau đều
+     * gọi lại được), không hoàn tác. Bước 2 và 3 chạy độc lập: một service không phản hồi (DICH_VU_NOI_BO_LOI) thì bước
+     * kia vẫn chạy, rồi trả 503 với thông điệp nói việc còn lại. Lỗi nghiệp vụ khác dừng ngay như trước.
+     */
     @Override
     public KetQuaNgungCongTacResponse ngungCongTac(Long idTaiKhoanQuanTri, Long idBacSi, String lyDoNhap) {
         String lyDo = lyDoNhap.trim();
@@ -183,8 +193,32 @@ public class QuanLyBacSiServiceImpl implements QuanLyBacSiService {
             bacSi.setTrangThai(TrangThaiBacSi.NGUNG_CONG_TAC);
             return bacSi.getTaiKhoan().getId();
         });
-        KetQuaHuyCa ketQua = lichLamViecClient.huyCaSapToi(idBacSi, idTaiKhoanQuanTri, lyDo);
-        taiKhoanClient.voHieuHoa(idTaiKhoan, lyDo);
+        KetQuaHuyCa ketQua = null;
+        try {
+            ketQua = lichLamViecClient.huyCaSapToi(idBacSi, idTaiKhoanQuanTri, lyDo);
+        } catch (LoiNghiepVu ex) {
+            if (ex.getMaLoi() != MaLoi.DICH_VU_NOI_BO_LOI) {
+                throw ex;
+            }
+            log.warn("Bác sĩ id={} đã ngừng công tác nhưng chưa hủy được ca sắp tới (booking-service không phản hồi)",
+                    idBacSi);
+        }
+        boolean daKhoaTaiKhoan = true;
+        try {
+            taiKhoanClient.voHieuHoa(idTaiKhoan, lyDo);
+        } catch (LoiNghiepVu ex) {
+            if (ex.getMaLoi() != MaLoi.DICH_VU_NOI_BO_LOI) {
+                throw ex;
+            }
+            daKhoaTaiKhoan = false;
+            log.warn("Bác sĩ id={} đã ngừng công tác nhưng chưa khoá được tài khoản id={} (identity-service không"
+                    + " phản hồi)", idBacSi, idTaiKhoan);
+        }
+        if (ketQua == null || !daKhoaTaiKhoan) {
+            String bienThe = ketQua == null && !daKhoaTaiKhoan ? "ngungCongTacChuaXong"
+                    : ketQua == null ? "ngungCongTacChuaHuyCa" : "ngungCongTacChuaKhoaTaiKhoan";
+            throw new LoiNghiepVu(MaLoi.DICH_VU_NOI_BO_LOI, "loi.DICH_VU_NOI_BO_LOI." + bienThe);
+        }
         log.info("Bác sĩ id={} ngừng công tác: {} ca bị hủy, {} lịch hẹn cần đổi lịch, tài khoản id={} bị vô hiệu hoá",
                 idBacSi, ketQua.soCaDaHuy(), ketQua.soLichHenCanDoi(), idTaiKhoan);
         return new KetQuaNgungCongTacResponse(hoSoBacSiService.layHoSo(idBacSi), ketQua.soCaDaHuy(),

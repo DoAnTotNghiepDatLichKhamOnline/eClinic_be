@@ -71,7 +71,8 @@ public class QuanTriBacSiController {
     }
 
     @Operation(summary = "Thêm bác sĩ: tạo tài khoản đăng nhập (mật khẩu mặc định, phải đặt mật khẩu ở lần đăng nhập đầu) và"
-            + " hồ sơ bác sĩ trong 1 bước")
+            + " toàn bộ hồ sơ giới thiệu song ngữ trong 1 bước (mọi trường hồ sơ không bắt buộc, cùng ràng buộc với bản sửa"
+            + " hồ sơ)")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PhanHoiApi<HoSoBacSiQuanTriResponse> them(@Valid @RequestBody ThemBacSiRequest request) {
@@ -92,7 +93,8 @@ public class QuanTriBacSiController {
     }
 
     @Operation(summary = "Cho bác sĩ ngừng công tác: hủy mọi ca sắp tới (lịch hẹn được giữ và đánh dấu cần đổi lịch, bệnh nhân"
-            + " được báo), ẩn khỏi danh sách công khai, vô hiệu hoá tài khoản. Trả 503 DICH_VU_NOI_BO_LOI thì gửi lại")
+            + " được báo), ẩn khỏi danh sách công khai, vô hiệu hoá tài khoản. Trả 503 DICH_VU_NOI_BO_LOI (thông điệp nói việc"
+            + " còn lại) thì gửi lại; gọi lại với bác sĩ đã ngừng công tác thì làm nốt việc còn lại")
     @PostMapping("/{id}/ngung-cong-tac")
     public PhanHoiApi<KetQuaNgungCongTacResponse> ngungCongTac(@PathVariable Long id,
             @Valid @RequestBody NgungCongTacRequest request) {

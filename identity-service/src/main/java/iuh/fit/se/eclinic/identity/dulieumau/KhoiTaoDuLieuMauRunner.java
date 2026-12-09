@@ -31,6 +31,7 @@ public class KhoiTaoDuLieuMauRunner implements ApplicationRunner {
             duLieuMauService.boSungHoSoBacSi();
             duLieuMauService.boSungTiengAnh();
             duLieuMauService.boSungGiayPhepVaNgonNgu();
+            duLieuMauService.boSungChungChi();
             duLieuMauService.boSungTrieuChung();
             duLieuMauService.thayAnhMau();
             duLieuMauService.boSungAnhGiaiThuong();

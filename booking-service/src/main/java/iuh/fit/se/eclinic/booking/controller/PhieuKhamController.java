@@ -22,6 +22,7 @@ import iuh.fit.se.eclinic.booking.dto.request.DoiLichRequest;
 import iuh.fit.se.eclinic.booking.dto.request.HuyLichRequest;
 import iuh.fit.se.eclinic.booking.dto.request.TraCuuPhieuKhamRequest;
 import iuh.fit.se.eclinic.booking.dto.response.DatLichResponse;
+import iuh.fit.se.eclinic.booking.dto.response.GuiLaiLienKetResponse;
 import iuh.fit.se.eclinic.booking.dto.response.PhieuKhamResponse;
 import iuh.fit.se.eclinic.booking.dto.response.TraCuuPhieuKhamResponse;
 import iuh.fit.se.eclinic.booking.service.CapLaiLienKetService;
@@ -69,8 +70,18 @@ public class PhieuKhamController {
         return PhanHoiApi.ok(capLaiLienKetService.khachTraCuu(request, DiaChiIp.cua(httpRequest)));
     }
 
-    @Operation(summary = "Hủy lịch hẹn bằng link phiếu khám: phải gửi đúng SĐT liên hệ đã nhập lúc đặt lịch; lý do không"
-            + " bắt buộc; số lần gọi từ 1 địa chỉ IP bị giới hạn")
+    @Operation(summary = "Gửi lại link phiếu khám qua SMS và email của lịch hẹn (kênh nào có thì gửi), không cần nhập gì"
+            + " thêm vì đã có mã phiếu khám. Trả SĐT / email đã che đã gửi tới. Cùng giới hạn với cấp lại liên kết:"
+            + " vượt -> 429 GUI_LAI_QUA_NHANH")
+    @PostMapping("/{maPhieuKham}/gui-lai-lien-ket")
+    public PhanHoiApi<GuiLaiLienKetResponse> guiLaiLienKet(@PathVariable String maPhieuKham,
+            HttpServletRequest httpRequest) {
+        return PhanHoiApi.ok(capLaiLienKetService.khachTheoPhieu(maPhieuKham, DiaChiIp.cua(httpRequest)),
+                "thanhCong.capLaiLienKet.phieuKham");
+    }
+
+    @Operation(summary = "Hủy lịch hẹn bằng link phiếu khám (mã phiếu 43 ký tự là đủ, không hỏi lại SĐT; soDienThoai bị"
+            + " bỏ qua); lý do không bắt buộc; email + SMS xác nhận gửi tới chủ lịch; số lần gọi từ 1 IP bị giới hạn")
     @PostMapping("/{maPhieuKham}/huy")
     public PhanHoiApi<PhieuKhamResponse> huy(@PathVariable String maPhieuKham,
             @Valid @RequestBody HuyLichRequest request, HttpServletRequest httpRequest) {
@@ -78,7 +89,7 @@ public class PhieuKhamController {
         return PhanHoiApi.ok(huyDoiLichService.huyTheoPhieu(maPhieuKham, request), "thanhCong.huyLichHen");
     }
 
-    @Operation(summary = "Đổi lịch hẹn bằng link phiếu khám (kèm SĐT liên hệ) sang khung giờ khác: trả lịch mới (đã xác"
+    @Operation(summary = "Đổi lịch hẹn bằng link phiếu khám (không hỏi lại SĐT) sang khung giờ khác: trả lịch mới (đã xác"
             + " nhận) với phiếu khám mới; số lần gọi từ 1 địa chỉ IP bị giới hạn")
     @PostMapping("/{maPhieuKham}/doi-lich")
     @ResponseStatus(HttpStatus.CREATED)

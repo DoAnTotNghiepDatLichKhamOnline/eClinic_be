@@ -19,18 +19,28 @@
 //                                                                    phienBan (bắt buộc, = phienBanHoSo đã tải; cũ -> 409 DU_LIEU_DA_THAY_DOI),
 //                                                                    hocVi, chucVu, namBatDauHanhNghe, ngayCapGiayPhep, noiCapGiayPhep, phamViHanhNghe,
 //                                                                    gioiThieuNgan, tieuSu, ngonNguKham[] (mã ISO 639), quaTrinhDaoTao[], quaTrinhCongTac[],
-//                                                                    linhVucKhamChua[], giaiThuong[], congTrinhNghienCuu[]. Bác sĩ tự sửa được giới thiệu
-//                                                                    ngắn, tiểu sử, ngôn ngữ, giải thưởng, nghiên cứu (/doctor/profile)
+//                                                                    linhVucKhamChua[], giaiThuong[], congTrinhNghienCuu[], chungChi[]. Bác sĩ tự sửa được
+//                                                                    giới thiệu ngắn, tiểu sử, ngôn ngữ, giải thưởng, nghiên cứu (/doctor/profile);
+//                                                                    chứng chỉ chỉ quản trị viên sửa
 //   POST   /api/catalog/quan-tri/bac-si/{id}/anh                     multipart: tệp "anh" (JPEG / PNG / WebP, tối đa 4 MB),
 //                                                                    "loai" = ANH_CONG_VIEC | CHUNG_CHI | GIAI_THUONG, "chuThich", "chuThichEn" -> 201
 //   PUT    /api/catalog/quan-tri/bac-si/{id}/anh/{idAnh}             { loai, chuThich, chuThichEn }
 //   DELETE /api/catalog/quan-tri/bac-si/{id}/anh/{idAnh}
-//   GET    /api/booking/quan-tri/danh-gia?idBacSi=&soSaoToiDa=&trang=&kichThuoc=   đánh giá của bệnh nhân, mới nhất trước, kèm tên
-//                                                                    bệnh nhân và mã tra cứu (bác sĩ thì xem ẩn danh ở Dashboard)
+//   GET    /api/booking/quan-tri/danh-gia?idBacSi=&idChuyenKhoa=&soSao=1,2&tuNgay=&denNgay=&tuKhoa=&daAn=&trangThaiTheoDoi=&trang=&kichThuoc=
+//                                                                    đánh giá của bệnh nhân, mới nhất trước, kèm tên bệnh nhân,
+//                                                                    chuyên khoa và mã tra cứu (bác sĩ thì xem ẩn danh ở Dashboard)
+//   GET    /api/booking/quan-tri/danh-gia/tong-quan?idBacSi=&idChuyenKhoa=&tuNgay=&denNgay=&tuKhoa=&daAn=&trangThaiTheoDoi=
+//                                                                    điểm trung bình, số đánh giá, phân bố 1..5 sao, số đánh giá
+//                                                                    1-2 sao, số đã ẩn, số 1-2 sao chưa xử lý theo bộ lọc
+//   POST   /api/booking/quan-tri/danh-gia/{id}/an        { lyDo }     ẩn đánh giá khỏi điểm công khai và trang bác sĩ
+//   POST   /api/booking/quan-tri/danh-gia/{id}/hien-lai  { lyDo }     hiện lại đánh giá đã ẩn
+//   PUT    /api/booking/quan-tri/danh-gia/{id}/theo-doi  { trangThai: CHUA_XU_LY | DA_LIEN_HE | DA_XU_LY, ghiChu }
+//                                                                    theo dõi xử lý đánh giá 1-2 sao, ghi chú nội bộ
+//   GET    /api/booking/quan-tri/danh-gia/{id}/lich-su                lịch sử ẩn / hiện lại / theo dõi, mới nhất trước
 //   (PUT /api/catalog/quan-tri/bac-si/{id}/anh/thu-tu { idAnh: [...] } sắp xếp ảnh: có API, trang demo không dùng)
 (() => {
     const QUAN_TRI = '/api/catalog/quan-tri/bac-si';
-    const CAC_DANH_SACH = ['quaTrinhDaoTao', 'quaTrinhCongTac', 'linhVucKhamChua', 'giaiThuong', 'congTrinhNghienCuu'];
+    const CAC_DANH_SACH = ['quaTrinhDaoTao', 'quaTrinhCongTac', 'linhVucKhamChua', 'giaiThuong', 'congTrinhNghienCuu', 'chungChi'];
     const CAC_O_CHU = ['hocVi', 'chucVu', 'namBatDauHanhNghe', 'ngayCapGiayPhep', 'noiCapGiayPhep', 'phamViHanhNghe', 'gioiThieuNgan', 'tieuSu',
         'chucVuEn', 'noiCapGiayPhepEn', 'phamViHanhNgheEn', 'gioiThieuNganEn', 'tieuSuEn'];
     const LOAI_ANH = nhan({ ANH_CONG_VIEC: cap('Ảnh công việc', 'Work photo'), CHUNG_CHI: cap('Chứng chỉ', 'Certificate'),
@@ -292,6 +302,7 @@
                             <label>${t('Lĩnh vực khám chữa (mỗi dòng 1 ý)', 'Areas of treatment (one item per line)')}</label><textarea name="linhVucKhamChua" rows="3"></textarea>
                             <label>${t('Giải thưởng (mỗi dòng 1 ý)', 'Awards (one item per line)')}</label><textarea name="giaiThuong" rows="2"></textarea>
                             <label>${t('Công trình nghiên cứu (mỗi dòng 1 ý)', 'Research (one item per line)')}</label><textarea name="congTrinhNghienCuu" rows="2"></textarea>
+                            <label>${t('Chứng chỉ / văn bằng (mỗi dòng 1 ý)', 'Certifications (one item per line)')}</label><textarea name="chungChi" rows="2"></textarea>
                             <h4>${t('English (bỏ trống mục nào thì người xem tiếng Anh thấy bản tiếng Việt của mục đó; học vị không dịch)',
                                 'English (a field left empty shows its Vietnamese version to English viewers; the academic degree is not translated)')}</h4>
                             <label>${t('Chức vụ (English)', 'Position (English)')}</label><input name="chucVuEn" maxlength="150">
@@ -304,6 +315,7 @@
                             <label>${t('Lĩnh vực khám chữa (English, mỗi dòng 1 ý)', 'Areas of treatment (English, one item per line)')}</label><textarea name="linhVucKhamChuaEn" rows="3"></textarea>
                             <label>${t('Giải thưởng (English, mỗi dòng 1 ý)', 'Awards (English, one item per line)')}</label><textarea name="giaiThuongEn" rows="2"></textarea>
                             <label>${t('Công trình nghiên cứu (English, mỗi dòng 1 ý)', 'Research (English, one item per line)')}</label><textarea name="congTrinhNghienCuuEn" rows="2"></textarea>
+                            <label>${t('Chứng chỉ / văn bằng (English, mỗi dòng 1 ý)', 'Certifications (English, one item per line)')}</label><textarea name="chungChiEn" rows="2"></textarea>
                             <button>${t('Lưu hồ sơ (ghi đè mọi trường, trường bỏ trống bị xoá trắng)', 'Save profile (overwrites every field, empty fields are cleared)')}</button>
                         </form>
                         <p id="ho-so-bac-si-trang-thai" class="ghi-chu"></p>

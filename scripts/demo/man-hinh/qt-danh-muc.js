@@ -235,8 +235,8 @@
                         <button class="phu">${t('Tìm', 'Search')}</button>
                     </form>
                     <div id="ds-phong" class="bang"></div>
-                    <p class="ghi-chu">${t('Phòng còn ca sắp tới thì chưa ngừng hoạt động và chưa đổi chuyên khoa được: chuyển các ca đó sang phòng khác ở Schedule Management trước.',
-                        'A room with upcoming shifts cannot be deactivated or moved to another specialty yet: move those shifts to another room in Schedule Management first.')}</p>
+                    <p class="ghi-chu">${t('Phòng còn ca sắp tới thì chưa ngừng hoạt động và chưa đổi chuyên khoa được: chuyển các ca đó sang phòng khác ở Work Schedule Management trước.',
+                        'A room with upcoming shifts cannot be deactivated or moved to another specialty yet: move those shifts to another room in Work Schedule Management first.')}</p>
                     <h3 id="tieu-de-form-phong">${t('Thêm phòng khám', 'Add room')}</h3>
                     <form id="form-phong">
                         <div class="hai-cot">

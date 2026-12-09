@@ -21,9 +21,12 @@ public record TaoCaRequest(
         @NotNull @Min(1) @Max(60) Integer thoiLuongLuotPhut,
         @Valid LapLai lapLai) {
 
-    /** Tạo thêm ca cùng giờ vào các ngày sau {@code ngay}. */
+    /**
+     * Tạo thêm ca cùng giờ vào các ngày sau {@code ngay}. {@code cacThu} theo ISO (1 = thứ Hai … 7 = Chủ nhật).
+     * {@code denNgay} bỏ trống = lặp tới hết khung xếp lịch (hôm nay + {@code soNgayXepTruocToiDa}).
+     */
     public record LapLai(
             @NotEmpty List<@NotNull @Min(1) @Max(7) Integer> cacThu,
-            @NotNull LocalDate denNgay) {
+            LocalDate denNgay) {
     }
 }

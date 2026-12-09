@@ -1,5 +1,6 @@
 package iuh.fit.se.eclinic.identity.dulieumau;
 
+import java.time.Year;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -157,5 +158,23 @@ public record HoSoBacSiMau(String chucVu, String gioiThieuNgan, List<String> dao
                             "Nhổ răng, lấy cao răng",
                             "Nha khoa trẻ em",
                             "Tư vấn chỉnh nha"))));
+
+    /**
+     * Chứng chỉ mẫu (DOANTOTNGH-36): 3 ý "năm: tên", năm tính từ năm bắt đầu hành nghề và không quá năm nay. Bản tiếng
+     * Anh cùng năm: {@link DuLieuMauTiengAnh#chungChi}.
+     */
+    public static List<String> chungChi(String tenChuyenKhoa, int namBatDau) {
+        int[] nam = namChungChi(namBatDau);
+        return List.of(nam[0] + ": Chứng chỉ đào tạo chuyên khoa " + tenChuyenKhoa,
+                nam[1] + ": Chứng chỉ Hồi sinh tim phổi nâng cao (ACLS)",
+                nam[2] + ": Chứng nhận cập nhật kiến thức y khoa liên tục (CME)");
+    }
+
+    /** Năm của 3 chứng chỉ mẫu: năm bắt đầu + 1, + 2, và năm ngoái; không quá năm nay, không trước năm bắt đầu. */
+    static int[] namChungChi(int namBatDau) {
+        int namNay = Year.now().getValue();
+        return new int[] { Math.min(namBatDau + 1, namNay), Math.min(namBatDau + 2, namNay),
+                Math.max(namBatDau, namNay - 1) };
+    }
 
 }
