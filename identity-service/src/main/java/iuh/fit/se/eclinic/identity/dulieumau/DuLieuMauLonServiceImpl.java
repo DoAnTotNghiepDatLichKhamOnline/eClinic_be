@@ -22,6 +22,8 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -30,6 +32,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import iuh.fit.se.eclinic.common.dulieumau.AnhMau;
 import iuh.fit.se.eclinic.common.entity.booking.CauHinhHeThong;
@@ -93,6 +96,7 @@ import iuh.fit.se.eclinic.identity.dulieumau.DuLieuMauLon.ChuyenKhoaLon;
 import iuh.fit.se.eclinic.identity.dulieumau.DuLieuMauLon.LanKhamLon;
 import iuh.fit.se.eclinic.identity.dulieumau.DuLieuMauLon.NhomThuocLon;
 import iuh.fit.se.eclinic.identity.dulieumau.XepCaMau.BacSiNgay;
+import iuh.fit.se.eclinic.identity.dulieumau.XepCaMau.CaDaCo;
 import iuh.fit.se.eclinic.identity.dulieumau.XepCaMau.KhoangGio;
 import iuh.fit.se.eclinic.identity.dulieumau.XepCaMau.PhongNgay;
 import iuh.fit.se.eclinic.identity.repository.TaiKhoanRepository;
@@ -129,12 +133,16 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
     private static final int SO_DONG_MOI_BANG = 100;
     private static final int SO_PHIEN_CHAT_CUA_TAI_KHOAN = 70;
     private static final Random NGAU_NHIEN_CO_DINH = new Random(20);
+    /** Xếp ca và đặt sẵn lịch theo từng cửa sổ chừng này ngày, mỗi cửa sổ 1 transaction (~1,4 nghìn ca, ~30 nghìn lượt). */
+    private static final int SO_NGAY_MOI_GIAO_DICH = 7;
 
     private final EntityManager entityManager;
     private final TaiKhoanRepository taiKhoanRepository;
     private final PasswordEncoder passwordEncoder;
     private final DuLieuMauProperties properties;
     private final XepCaMau xepCaMau;
+    /** Transaction riêng cho từng cửa sổ 7 ngày: bộ nhớ chỉ giữ 1 cửa sổ, khởi động lại thì giữ được phần đã xong. */
+    private final TransactionTemplate giaoDich;
 
     private record ChuyenKhoaDaCo(Long id, String ten, String tenEn) {
     }
@@ -185,7 +193,8 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
         taoNgayNghi(idAdmin, homNay);
         xoaBoNho();
 
-        int soCaToi = xepCaSapToi(idAdmin, homNay);
+        // Đủ cho taoLichHenSapToi; phần tới SEED_SHIFTS_UNTIL do boSungLichLamViec của runner xếp theo từng cửa sổ
+        int soCaToi = xepCaTrongKhoang(idAdmin, homNay, homNay.plusDays(properties.soNgay()));
         int soCaTruoc = taoCaQuaKhu(idAdmin, homNay);
         List<BenhNhanLon> benhNhanDau = timBenhNhanDau();
         taoLichHenQuaKhu(moc, idAdmin, homNay, benhNhanDau, benhNhanMoi);
@@ -207,10 +216,28 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
     }
 
     @Override
-    @Transactional
     public int boSungLichLamViec(LocalDate tuNgay) {
-        Long idAdmin = timIdAdmin();
-        return idAdmin == null ? 0 : xepCaSapToi(idAdmin, tuNgay);
+        long batDau = System.currentTimeMillis();
+        LocalDate denNgay = properties.denNgayXepCa(tuNgay);
+        int soCa = 0;
+        for (LocalDate tu = tuNgay; !tu.isAfter(denNgay); tu = tu.plusDays(SO_NGAY_MOI_GIAO_DICH)) {
+            LocalDate tuCuaSo = tu;
+            LocalDate denCuaSo = min(tu.plusDays(SO_NGAY_MOI_GIAO_DICH - 1L), denNgay);
+            Integer soCaCuaSo = giaoDich.execute(trangThai -> {
+                Long idAdmin = timIdAdmin();
+                return idAdmin == null ? null : xepCaTrongKhoang(idAdmin, tuCuaSo, denCuaSo);
+            });
+            if (soCaCuaSo == null) {
+                return soCa;
+            }
+            soCa += soCaCuaSo;
+        }
+        log.info("Ca mẫu: thêm {} ca trong {} ms", soCa, System.currentTimeMillis() - batDau);
+        return soCa;
+    }
+
+    private static LocalDate min(LocalDate a, LocalDate b) {
+        return a.isBefore(b) ? a : b;
     }
 
     private Long timIdAdmin() {
@@ -500,25 +527,114 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
         }
     }
 
-    private int xepCaSapToi(Long idAdmin, LocalDate tuNgay) {
-        List<BacSiLon> danhSach = timBacSi(DuLieuMau.BAC_SI.size() + 1, DuLieuMauLon.SO_BAC_SI_TOI_DA);
+    /** Phòng {@code PHONG_BO_SUNG} cho Nội tổng quát nếu chưa có phòng cùng tên; chưa có chuyên khoa đó thì bỏ qua. */
+    private void damBaoPhongBoSung() {
+        String tenPhong = DuLieuMauLon.tenPhong(DuLieuMauLon.PHONG_BO_SUNG);
+        boolean daCo = entityManager.createQuery("select count(p) from PhongKham p where p.tenPhong = :ten", Long.class)
+                .setParameter("ten", tenPhong).getSingleResult() > 0;
+        if (daCo) {
+            return;
+        }
+        String tenChuyenKhoa = DuLieuMau.CHUYEN_KHOA.get(0).ten();
+        ChuyenKhoa chuyenKhoa = timChuyenKhoa(tenChuyenKhoa);
+        if (chuyenKhoa != null) {
+            taoPhong(DuLieuMauLon.PHONG_BO_SUNG, new ChuyenKhoaDaCo(chuyenKhoa.getId(), tenChuyenKhoa, null),
+                    TrangThaiPhongKham.HOAT_DONG);
+            log.info("Đã tạo {} cho chuyên khoa {}", tenPhong, tenChuyenKhoa);
+        }
+    }
+
+    /**
+     * Ca sáng + ca chiều mỗi ngày trong {@code [tuNgay, denNgay]} cho mọi bác sĩ mẫu (1..100), trong transaction của nơi
+     * gọi; chỉ thêm buổi còn thiếu. Bỏ cả ngày nếu là ngày nghỉ của bệnh viện hoặc bác sĩ có ca đã huỷ hôm đó (xin nghỉ /
+     * đổi lịch đã duyệt: không tạo lại gì trong ngày). Bỏ buổi trùng giờ 1 ca đang hoạt động của bác sĩ (kể cả ca giờ lẻ do
+     * người thử tạo). Phòng xếp 2 lượt mỗi ngày: lượt 1 phòng riêng của bác sĩ ({@link #timBacSi}), lượt 2 cho buổi chưa
+     * xếp được: phòng đang hoạt động đầu tiên (theo id) cùng chuyên khoa còn trống giờ đó. Trả số ca đã tạo.
+     */
+    private int xepCaTrongKhoang(Long idAdmin, LocalDate tuNgay, LocalDate denNgay) {
+        damBaoPhongBoSung();
+        List<BacSiLon> danhSach = timBacSi(1, DuLieuMauLon.SO_BAC_SI_TOI_DA);
         if (danhSach.isEmpty()) {
             return 0;
         }
-        LocalDate denNgay = properties.denNgayXepCa(tuNgay);
-        Set<BacSiNgay> ngayDaCoCa = xepCaMau.timNgayDaCoCa(idBacSi(danhSach), tuNgay, denNgay);
-        Map<PhongNgay, List<KhoangGio>> caCuaPhong = xepCaMau.timCaDangHoatDongCuaPhong(idPhong(danhSach), tuNgay, denNgay);
+        Map<Long, List<Long>> phongTheoChuyenKhoa = new HashMap<>();
+        entityManager.createQuery("""
+                select p.id, p.chuyenKhoa.id from PhongKham p
+                where p.chuyenKhoa.id in :idChuyenKhoa and p.trangThai = :trangThai
+                order by p.id
+                """, Object[].class)
+                .setParameter("idChuyenKhoa", danhSach.stream().map(BacSiLon::idChuyenKhoa).collect(Collectors.toSet()))
+                .setParameter("trangThai", TrangThaiPhongKham.HOAT_DONG)
+                .getResultList()
+                .forEach(cot -> phongTheoChuyenKhoa.computeIfAbsent((Long) cot[1], k -> new ArrayList<>())
+                        .add((Long) cot[0]));
+        Set<Long> idPhong = phongTheoChuyenKhoa.values().stream().flatMap(List::stream).collect(Collectors.toSet());
+        Set<LocalDate> ngayNghi = new HashSet<>(entityManager
+                .createQuery("select n.ngay from NgayNghiBenhVien n where n.ngay between :tu and :den", LocalDate.class)
+                .setParameter("tu", tuNgay).setParameter("den", denNgay).getResultList());
+        Map<BacSiNgay, List<CaDaCo>> caCuaBacSi = xepCaMau.timCaCuaBacSi(idBacSi(danhSach), tuNgay, denNgay);
+        Map<PhongNgay, List<KhoangGio>> caCuaPhong = xepCaMau.timCaDangHoatDongCuaPhong(idPhong, tuNgay, denNgay);
+
         int soCa = 0;
-        for (BacSiLon bacSi : danhSach) {
-            for (LocalDate ngay = tuNgay; !ngay.isAfter(denNgay); ngay = ngay.plusDays(1)) {
-                Buoi buoi = DuLieuMauLon.buoi(bacSi.so(), ngay.getDayOfWeek());
-                if (buoi != null && xepCa(bacSi, idAdmin, ngay, buoi, ngayDaCoCa, caCuaPhong)) {
+        List<String> khongCoPhong = new ArrayList<>();
+        for (LocalDate ngay = tuNgay; !ngay.isAfter(denNgay); ngay = ngay.plusDays(1)) {
+            if (ngayNghi.contains(ngay)) {
+                continue;
+            }
+            List<Map.Entry<BacSiLon, Buoi>> chuaXep = new ArrayList<>();
+            for (BacSiLon bacSi : danhSach) {
+                List<CaDaCo> caTrongNgay = caCuaBacSi.computeIfAbsent(new BacSiNgay(bacSi.id(), ngay),
+                        k -> new ArrayList<>());
+                if (caTrongNgay.stream().anyMatch(ca -> !ca.hoatDong())) {
+                    continue;
+                }
+                for (Buoi buoi : Buoi.values()) {
+                    if (caTrongNgay.stream().anyMatch(ca -> ca.trung(buoi))) {
+                        continue;
+                    }
+                    if (xepCaVaoPhong(bacSi, bacSi.idPhong(), idAdmin, ngay, buoi, caTrongNgay, caCuaPhong)) {
+                        soCa++;
+                    } else {
+                        chuaXep.add(Map.entry(bacSi, buoi));
+                    }
+                }
+            }
+            for (Map.Entry<BacSiLon, Buoi> can : chuaXep) {
+                BacSiLon bacSi = can.getKey();
+                List<CaDaCo> caTrongNgay = caCuaBacSi.get(new BacSiNgay(bacSi.id(), ngay));
+                LocalDate ngayXep = ngay;
+                boolean daXep = phongTheoChuyenKhoa.getOrDefault(bacSi.idChuyenKhoa(), List.of()).stream()
+                        .anyMatch(phong -> xepCaVaoPhong(bacSi, phong, idAdmin, ngayXep, can.getValue(), caTrongNgay,
+                                caCuaPhong));
+                if (daXep) {
                     soCa++;
+                } else {
+                    khongCoPhong.add("bác sĩ %d %s %s".formatted(bacSi.so(), ngay, can.getValue()));
                 }
             }
             xoaBoNho();
         }
+        if (!khongCoPhong.isEmpty()) {
+            log.info("Ca mẫu: {} buổi không còn phòng trống: {}", khongCoPhong.size(),
+                    khongCoPhong.subList(0, Math.min(20, khongCoPhong.size())));
+        }
         return soCa;
+    }
+
+    /** Tạo ca nếu phòng còn trống giờ của buổi; ghi ca mới vào 2 bộ nhớ đệm để lần xếp sau thấy. */
+    private boolean xepCaVaoPhong(BacSiLon bacSi, Long idPhong, Long idAdmin, LocalDate ngay, Buoi buoi,
+            List<CaDaCo> caCuaBacSiTrongNgay, Map<PhongNgay, List<KhoangGio>> caCuaPhong) {
+        List<KhoangGio> caCuaPhongTrongNgay = caCuaPhong.computeIfAbsent(new PhongNgay(idPhong, ngay),
+                k -> new ArrayList<>());
+        if (caCuaPhongTrongNgay.stream().anyMatch(ca -> ca.trung(buoi))) {
+            return false;
+        }
+        xepCaMau.taoCa(entityManager.getReference(BacSi.class, bacSi.id()),
+                entityManager.getReference(PhongKham.class, idPhong),
+                entityManager.getReference(QuanTriVien.class, idAdmin), ngay, buoi);
+        caCuaPhongTrongNgay.add(new KhoangGio(buoi.gioBatDau(), buoi.gioKetThuc()));
+        caCuaBacSiTrongNgay.add(new CaDaCo(buoi.gioBatDau(), buoi.gioKetThuc(), true));
+        return true;
     }
 
     /** Ca quá khứ của {@code SO_BAC_SI_CO_LICH_SU} bác sĩ đầu, để lịch hẹn đã qua có khung giờ gắn vào. */
@@ -707,7 +823,8 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
             LanKhamLon lanKham = DuLieuMauLon.LAN_KHAM.get(i % DuLieuMauLon.LAN_KHAM.size());
             int soThuTu = soThuTuTrongNgay.merge(new PhongNgay(luot.idPhong(), luot.gioBatDau().toLocalDate()), 1,
                     Integer::sum);
-            LichHen lichHen = taoLichHen(i + 1, luot, benhNhan, trangThai.get(i), soThuTu, lanKham.lyDoKham(), idTaiKhoanAdmin);
+            LichHen lichHen = taoLichHen(i + 1, luot, benhNhan, trangThai.get(i), soThuTu, lanKham.lyDoKham(),
+                    idTaiKhoanAdmin, true);
             if (lichHen.getTrangThai() == TrangThaiLichHen.DA_HOAN_THANH) {
                 taoHoSoBenhAn(soBenhAn, lichHen, luot, benhNhan, lanKham, idThuoc);
                 soBenhAn++;
@@ -740,15 +857,16 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
             if (soDaTao < SO_LICH_HEN_SAP_TOI && luot != null) {
                 BenhNhanLon benhNhan = benhNhanMoi.get(SO_LICH_HEN_BENH_NHAN_DAU + soDaTao);
                 taoLichHen(1000 + soDaTao, luot.get(0), benhNhan, TrangThaiLichHen.DA_XAC_NHAN, 1,
-                        DuLieuMauLon.LAN_KHAM.get(soDaTao % DuLieuMauLon.LAN_KHAM.size()).lyDoKham(), null);
+                        DuLieuMauLon.LAN_KHAM.get(soDaTao % DuLieuMauLon.LAN_KHAM.size()).lyDoKham(), null, true);
                 soDaTao++;
             }
         }
         xoaBoNho();
     }
 
+    /** {@code ghiDatLich} = false: không ghi dòng lịch sử nào, nơi gọi tự ghi (lịch mới của 1 lần đổi lịch). */
     private LichHen taoLichHen(int thuTu, LuotLon luot, BenhNhanLon benhNhan, TrangThaiLichHen trangThai, int soThuTu,
-            String lyDoKham, Long idTaiKhoanAdmin) {
+            String lyDoKham, Long idTaiKhoanAdmin, boolean ghiDatLich) {
         KenhDatLich kenh = switch (thuTu % 5) {
             case 0 -> KenhDatLich.KHACH;
             case 4 -> KenhDatLich.HOTLINE;
@@ -805,27 +923,42 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
             lichHen.setMaLuotKham(MaLuotKham.tu(lichHen.getId(), luot.gioBatDau().toLocalDate()));
         }
 
-        ghiLichSu(lichHen, kenh, taiKhoanBenhNhan, idTaiKhoanAdmin);
+        if (ghiDatLich) {
+            ghiLichSu(lichHen, kenh, taiKhoanBenhNhan, idTaiKhoanAdmin);
+        }
         return lichHen;
     }
 
+    /** Người làm thao tác trên lịch hẹn đặt qua {@code kenh}: kênh hotline là quản trị viên đặt hộ. */
+    private record NguoiLam(LoaiNguoiThucHien loai, TaiKhoan taiKhoan) {
+    }
+
+    private NguoiLam nguoiLam(KenhDatLich kenh, TaiKhoan taiKhoanBenhNhan, Long idTaiKhoanAdmin) {
+        return switch (kenh) {
+            case KHACH -> new NguoiLam(LoaiNguoiThucHien.KHACH, null);
+            case TAI_KHOAN -> new NguoiLam(LoaiNguoiThucHien.TAI_KHOAN, taiKhoanBenhNhan);
+            case HOTLINE -> new NguoiLam(LoaiNguoiThucHien.QUAN_TRI_VIEN,
+                    entityManager.getReference(TaiKhoan.class, idTaiKhoanAdmin));
+        };
+    }
+
     private void ghiLichSu(LichHen lichHen, KenhDatLich kenh, TaiKhoan taiKhoanBenhNhan, Long idTaiKhoanAdmin) {
-        LoaiNguoiThucHien loai = switch (kenh) {
-            case KHACH -> LoaiNguoiThucHien.KHACH;
-            case TAI_KHOAN -> LoaiNguoiThucHien.TAI_KHOAN;
-            case HOTLINE -> LoaiNguoiThucHien.QUAN_TRI_VIEN;
-        };
-        TaiKhoan nguoiDat = switch (kenh) {
-            case KHACH -> null;
-            case TAI_KHOAN -> taiKhoanBenhNhan;
-            case HOTLINE -> entityManager.getReference(TaiKhoan.class, idTaiKhoanAdmin);
-        };
-        entityManager.persist(LichSuLichHen.tao(lichHen, SuKienLichHen.DAT_LICH, loai, nguoiDat, null, null));
+        NguoiLam nguoiDat = nguoiLam(kenh, taiKhoanBenhNhan, idTaiKhoanAdmin);
+        entityManager.persist(LichSuLichHen.tao(lichHen, SuKienLichHen.DAT_LICH, nguoiDat.loai(), nguoiDat.taiKhoan(),
+                null, null));
         if (lichHen.getTrangThai() == TrangThaiLichHen.DA_HUY) {
-            entityManager.persist(LichSuLichHen.tao(lichHen, SuKienLichHen.HUY, loai, nguoiDat, lichHen.getLyDoHuy(), null));
+            entityManager.persist(LichSuLichHen.tao(lichHen, SuKienLichHen.HUY, nguoiDat.loai(), nguoiDat.taiKhoan(),
+                    lichHen.getLyDoHuy(), null));
         } else if (lichHen.getTrangThai() == TrangThaiLichHen.QUAN_TRI_HUY) {
             entityManager.persist(LichSuLichHen.tao(lichHen, SuKienLichHen.HUY, LoaiNguoiThucHien.QUAN_TRI_VIEN,
                     entityManager.getReference(TaiKhoan.class, idTaiKhoanAdmin), lichHen.getLyDoHuy(), null));
+        } else if (lichHen.getTrangThai() == TrangThaiLichHen.BI_TU_CHOI) {
+            // Bác sĩ huỷ lịch đã xác nhận, như BacSiHuyLichHenServiceImpl (NguoiThucHien.bacSi)
+            Long idTaiKhoanBacSi = entityManager
+                    .createQuery("select b.taiKhoan.id from BacSi b where b.id = :id", Long.class)
+                    .setParameter("id", lichHen.getBacSi().getId()).getSingleResult();
+            entityManager.persist(LichSuLichHen.tao(lichHen, SuKienLichHen.HUY, LoaiNguoiThucHien.BAC_SI,
+                    entityManager.getReference(TaiKhoan.class, idTaiKhoanBacSi), lichHen.getLyDoHuy(), null));
         }
     }
 
@@ -1072,9 +1205,7 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
             return 0;
         }
 
-        Map<String, Long> idChuyenKhoaTheoTen = new HashMap<>();
-        entityManager.createQuery("select c.tenChuyenKhoa, c.id from ChuyenKhoa c", Object[].class).getResultList()
-                .forEach(cot -> idChuyenKhoaTheoTen.put((String) cot[0], (Long) cot[1]));
+        Map<String, Long> idChuyenKhoaTheoTen = timIdChuyenKhoaTheoTen();
         Map<String, Long> idThuoc = timThuocKe();
         List<String> khongKhop = BenhSuMau.kiemTra(idChuyenKhoaTheoTen.keySet(), idThuoc.keySet());
         if (!khongKhop.isEmpty()) {
@@ -1086,17 +1217,8 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
         }
         Map<Long, List<BacSiLon>> bacSiTheoChuyenKhoa = bacSi.stream()
                 .collect(Collectors.groupingBy(BacSiLon::idChuyenKhoa));
-        Long idTaiKhoanAdmin = entityManager
-                .createQuery("select q.taiKhoan.id from QuanTriVien q where q.id = :id", Long.class)
-                .setParameter("id", idAdmin).getSingleResult();
-
-        LocalDate tuNgay = homNay.minusWeeks(SO_TUAN_LICH_SU_KHAM);
-        BoiCanh boiCanh = new BoiCanh(homNay, idAdmin,
-                new HashSet<>(entityManager.createQuery("select n.ngay from NgayNghiBenhVien n", LocalDate.class)
-                        .getResultList()),
-                xepCaMau.timNgayDaCoCa(idBacSi(bacSi), tuNgay, homNay),
-                xepCaMau.timCaDangHoatDongCuaPhong(idPhong(bacSi), tuNgay, homNay), new HashMap<>(),
-                DuLieuMau.BAC_SI.stream().collect(Collectors.toMap(BacSiMau::so, mau -> mau)));
+        Long idTaiKhoanAdmin = timIdTaiKhoanAdmin(idAdmin);
+        BoiCanh boiCanh = taoBoiCanh(homNay, idAdmin, bacSi, SO_TUAN_LICH_SU_KHAM * 7);
 
         long maTraCuuDau = maTraCuuDau();
         Map<PhongNgay, Integer> soThuTuTrongNgay = new HashMap<>();
@@ -1123,7 +1245,7 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
                 ChuoiBenh benh = lan.benh();
                 LichHen lichHen = taoLichHen((int) (maTraCuuDau + idLichHenMoi.size()), luot, bn.benhNhan(),
                         TrangThaiLichHen.DA_HOAN_THANH, soThuTu,
-                        lan.thuTu() == 0 ? benh.lyDoLanDau() : benh.lyDoTaiKham(), idTaiKhoanAdmin);
+                        lan.thuTu() == 0 ? benh.lyDoLanDau() : benh.lyDoTaiKham(), idTaiKhoanAdmin, true);
                 taoHoSoTheoBenh(lichHen, lan, bn, idLichHenMoi.size(), idThuoc, idThuocDuPhong);
                 idLichHenMoi.add(lichHen.getId());
             }
@@ -1171,6 +1293,32 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
         return ketQua;
     }
 
+    private Map<String, Long> timIdChuyenKhoaTheoTen() {
+        Map<String, Long> ketQua = new HashMap<>();
+        entityManager.createQuery("select c.tenChuyenKhoa, c.id from ChuyenKhoa c", Object[].class).getResultList()
+                .forEach(cot -> ketQua.put((String) cot[0], (Long) cot[1]));
+        return ketQua;
+    }
+
+    private Long timIdTaiKhoanAdmin(Long idAdmin) {
+        return entityManager.createQuery("select q.taiKhoan.id from QuanTriVien q where q.id = :id", Long.class)
+                .setParameter("id", idAdmin).getSingleResult();
+    }
+
+    /**
+     * Bối cảnh xếp lượt quá khứ, biết các ca đã có từ {@code homNay - soNgayLui}. Lượt tìm được không được lùi xa hơn
+     * mốc này: {@link #moLuot} chỉ biết ca của bác sĩ / phòng trong khoảng đó.
+     */
+    private BoiCanh taoBoiCanh(LocalDate homNay, Long idAdmin, List<BacSiLon> bacSi, int soNgayLui) {
+        LocalDate tuNgay = homNay.minusDays(soNgayLui);
+        return new BoiCanh(homNay, idAdmin,
+                new HashSet<>(entityManager.createQuery("select n.ngay from NgayNghiBenhVien n", LocalDate.class)
+                        .getResultList()),
+                xepCaMau.timNgayDaCoCa(idBacSi(bacSi), tuNgay, homNay),
+                xepCaMau.timCaDangHoatDongCuaPhong(idPhong(bacSi), tuNgay, homNay), new HashMap<>(),
+                DuLieuMau.BAC_SI.stream().collect(Collectors.toMap(BacSiMau::so, mau -> mau)));
+    }
+
     /**
      * Xếp {@code soLan} lần khám cùng 1 bác sĩ, lùi từ {@code ngayCuoi}: mỗi lần trước cách lần sau {@code soNgayGiua}
      * ngày. Ngày tái khám của mỗi lần là ngày của lần sau; lần cuối là ngày khám + {@code soNgayGiua}.
@@ -1181,14 +1329,10 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
         if (soLan <= 0) {
             return List.of();
         }
-        List<BacSiLon> ungVien = bacSiTheoChuyenKhoa.get(idChuyenKhoaTheoTen.get(benh.chuyenKhoa()));
-        if (ungVien == null || ungVien.isEmpty()) {
-            ungVien = bacSiTheoChuyenKhoa.get(idChuyenKhoaTheoTen.get("Nội tổng quát"));
-        }
-        if (ungVien == null || ungVien.isEmpty()) {
+        BacSiLon bacSi = chonBacSi(benh, so, idChuyenKhoaTheoTen, bacSiTheoChuyenKhoa);
+        if (bacSi == null) {
             return List.of();
         }
-        BacSiLon bacSi = ungVien.get(so % ungVien.size());
         List<LuotLon> luot = new ArrayList<>();
         LocalDate dich = ngayCuoi;
         for (int i = 0; i < soLan; i++) {
@@ -1208,6 +1352,19 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
             ketQua.add(new LanKhamMoi(benh, i, luot.size(), luot.get(i), ngayTaiKham));
         }
         return ketQua;
+    }
+
+    /** Bác sĩ khám bệnh {@code benh} của bệnh nhân số {@code so}: theo chuyên khoa, không có thì Nội tổng quát; null nếu không ai. */
+    private static BacSiLon chonBacSi(ChuoiBenh benh, int so, Map<String, Long> idChuyenKhoaTheoTen,
+            Map<Long, List<BacSiLon>> bacSiTheoChuyenKhoa) {
+        List<BacSiLon> ungVien = bacSiTheoChuyenKhoa.get(idChuyenKhoaTheoTen.get(benh.chuyenKhoa()));
+        if (ungVien == null || ungVien.isEmpty()) {
+            ungVien = bacSiTheoChuyenKhoa.get(idChuyenKhoaTheoTen.get("Nội tổng quát"));
+        }
+        if (ungVien == null || ungVien.isEmpty()) {
+            return null;
+        }
+        return ungVien.get(so % ungVien.size());
     }
 
     /** Lượt trống của bác sĩ từ ngày {@code dich} lùi dần (trước hôm nay, ngày bệnh nhân chưa có lần khám khác). */
@@ -1370,6 +1527,340 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
         }
     }
 
+    // ===================== Đủ trạng thái lịch hẹn của bệnh nhân mẫu (DOANTOTNGH-42 p3) =====================
+
+    /**
+     * Lùi xa nhất khi mở ca quá khứ: ngày đích xa nhất 8 + 19 + 4 × 10 = 67 ngày, tìm lượt lùi thêm 28 ngày, lịch cũ của
+     * cặp đổi lịch thêm 3 + 28 ngày (khoảng 126). Ngoài khoảng này {@link #moLuot} không biết ca đã có, nên không được tới.
+     */
+    private static final int SO_NGAY_LUI_DU_TRANG_THAI = 140;
+    /** Lịch sắp tới nằm trong [hôm nay + 2, hôm nay + 27], gần ngày hôm nay + 7 + so % 14 nhất. */
+    private static final int SO_NGAY_SAP_TOI_DAU = 2;
+    private static final int SO_NGAY_SAP_TOI_CUOI = 27;
+    private static final int SO_LUOT_SAP_TOI_UNG_VIEN = 100;
+    /** Lịch cũ của cặp đổi lịch trước lịch mới ít nhất chừng này ngày. */
+    private static final int SO_NGAY_CU_TRUOC_MOI = 3;
+    /**
+     * Thứ tự tạo khi thiếu. DA_XAC_NHAN = còn sắp tới; DA_HOAN_THANH do {@link #boSungLichSuKham} lo. KHONG_DEN bị bỏ qua
+     * khi DA_HUY_DO_DOI_LICH cũng thiếu: lịch mới của cặp đổi lịch là KHONG_DEN.
+     */
+    private static final List<TrangThaiLichHen> TRANG_THAI_CAN_CO = List.of(TrangThaiLichHen.DA_XAC_NHAN,
+            TrangThaiLichHen.DA_HUY, TrangThaiLichHen.BI_TU_CHOI, TrangThaiLichHen.QUAN_TRI_HUY,
+            TrangThaiLichHen.KHONG_DEN, TrangThaiLichHen.DA_HUY_DO_DOI_LICH);
+
+    /** Hồ sơ của chính 1 tài khoản bệnh nhân mẫu và các trạng thái còn thiếu, theo thứ tự {@link #TRANG_THAI_CAN_CO}. */
+    private record BenhNhanThieu(BenhNhanLon benhNhan, int so, List<TrangThaiLichHen> thieu) {
+    }
+
+    /** Dữ liệu dùng chung của 1 lần bổ sung; {@code idMoi} giữ id đã tạo, cũng là số nối tiếp của mã tra cứu. */
+    private record BoSungTrangThai(BoiCanh boiCanh, Map<String, Long> idChuyenKhoaTheoTen,
+            Map<Long, List<BacSiLon>> bacSiTheoChuyenKhoa, Long idTaiKhoanAdmin, long maTraCuuDau,
+            Map<PhongNgay, Integer> soThuTuTrongNgay, List<Long> idMoi) {
+    }
+
+    @Override
+    @Transactional
+    public int boSungDuTrangThaiLichHen(LocalDate homNay) {
+        long batDau = System.currentTimeMillis();
+        Long idAdmin = timIdAdmin();
+        if (idAdmin == null) {
+            return 0;
+        }
+        List<BenhNhanThieu> canBoSung = timBenhNhanThieuTrangThai();
+        if (canBoSung.isEmpty()) {
+            return 0;
+        }
+        List<BacSiLon> bacSi = timBacSi(1, DuLieuMauLon.SO_BAC_SI_TOI_DA);
+        if (bacSi.isEmpty()) {
+            return 0;
+        }
+        Map<String, Long> idChuyenKhoaTheoTen = timIdChuyenKhoaTheoTen();
+        Long idTaiKhoanAdmin = timIdTaiKhoanAdmin(idAdmin);
+        BoiCanh boiCanh = taoBoiCanh(homNay, idAdmin, bacSi, SO_NGAY_LUI_DU_TRANG_THAI);
+        BoSungTrangThai boSung = new BoSungTrangThai(boiCanh, idChuyenKhoaTheoTen,
+                bacSi.stream().collect(Collectors.groupingBy(BacSiLon::idChuyenKhoa)), idTaiKhoanAdmin, maTraCuuDau(),
+                new HashMap<>(), new ArrayList<>());
+        Map<Long, Set<LocalDate>> ngayTheoHoSo = timNgayCoLichHen(
+                canBoSung.stream().map(bn -> bn.benhNhan().idHoSo()).toList());
+
+        List<String> thieuCho = new ArrayList<>();
+        int soBenhNhan = 0;
+        for (BenhNhanThieu bn : canBoSung) {
+            Set<LocalDate> ngayCuaBenhNhan = ngayTheoHoSo.computeIfAbsent(bn.benhNhan().idHoSo(), k -> new HashSet<>());
+            boSungTrangThai(boSung, bn, ngayCuaBenhNhan, thieuCho);
+            if (++soBenhNhan % SO_BENH_NHAN_MOI_LAN_DON == 0) {
+                xoaBoNho();
+            }
+        }
+        xoaBoNho();
+        danhDauDuTrangThai(boSung.idMoi());
+        log.info("Trạng thái lịch hẹn mẫu: thêm {} lịch hẹn cho {} bệnh nhân, thiếu chỗ {} mục trong {} ms",
+                boSung.idMoi().size(), canBoSung.size(), thieuCho.size(), System.currentTimeMillis() - batDau);
+        if (!thieuCho.isEmpty()) {
+            log.info("Trạng thái lịch hẹn mẫu: không tìm được lượt cho {}", thieuCho.subList(0, Math.min(20, thieuCho.size())));
+        }
+        return boSung.idMoi().size();
+    }
+
+    /** Hồ sơ của chính các tài khoản {@code benhnhanNN@eclinic.local} đang hoạt động còn thiếu ít nhất 1 trạng thái. */
+    private List<BenhNhanThieu> timBenhNhanThieuTrangThai() {
+        Map<Long, BenhNhanLon> benhNhanTheoHoSo = new LinkedHashMap<>();
+        Map<Long, Integer> soTheoHoSo = new HashMap<>();
+        for (BenhNhanMau mau : timBenhNhanMauDangHoatDong()) {
+            benhNhanTheoHoSo.put(mau.benhNhan().idHoSo(), mau.benhNhan());
+            soTheoHoSo.put(mau.benhNhan().idHoSo(), mau.so());
+        }
+        if (benhNhanTheoHoSo.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Set<String>> daCo = new HashMap<>();
+        @SuppressWarnings("unchecked")
+        List<Object[]> dong = entityManager.createNativeQuery("""
+                SELECT DISTINCT l.id_ho_so_benh_nhan, l.trang_thai FROM lich_hen l
+                JOIN khung_gio_kham k ON k.id_khung_gio = l.id_khung_gio
+                WHERE l.id_ho_so_benh_nhan IN (:idHoSo)
+                  AND (l.trang_thai <> 'DA_XAC_NHAN' OR k.gio_bat_dau > NOW())
+                """).setParameter("idHoSo", benhNhanTheoHoSo.keySet()).getResultList();
+        for (Object[] cot : dong) {
+            daCo.computeIfAbsent(((Number) cot[0]).longValue(), k -> new HashSet<>()).add((String) cot[1]);
+        }
+        List<BenhNhanThieu> ketQua = new ArrayList<>();
+        benhNhanTheoHoSo.forEach((idHoSo, benhNhan) -> {
+            Set<String> coRoi = daCo.getOrDefault(idHoSo, Set.of());
+            List<TrangThaiLichHen> thieu = TRANG_THAI_CAN_CO.stream().filter(tt -> !coRoi.contains(tt.name())).toList();
+            if (!thieu.isEmpty()) {
+                ketQua.add(new BenhNhanThieu(benhNhan, soTheoHoSo.get(idHoSo), thieu));
+            }
+        });
+        return ketQua;
+    }
+
+    /** Hồ sơ của chính 1 tài khoản bệnh nhân mẫu {@code benhnhanNN@eclinic.local} và số NN của tài khoản. */
+    private record BenhNhanMau(BenhNhanLon benhNhan, int so) {
+    }
+
+    /** Hồ sơ của chính các tài khoản {@code benhnhanNN@eclinic.local} đang {@code DA_KICH_HOAT}, theo id hồ sơ. */
+    private List<BenhNhanMau> timBenhNhanMauDangHoatDong() {
+        List<BenhNhanMau> ketQua = new ArrayList<>();
+        for (Object[] cot : entityManager.createQuery("""
+                select h.id, t.id, h.hoTen, h.ngaySinh, h.gioiTinh, h.soDienThoai, t.email
+                from HoSoBenhNhan h join h.taiKhoan t
+                where t.email like 'benhnhan%@eclinic.local' and t.trangThai = :daKichHoat
+                order by h.id
+                """, Object[].class)
+                .setParameter("daKichHoat", TrangThaiTaiKhoan.DA_KICH_HOAT)
+                .getResultList()) {
+            Matcher m = EMAIL_BENH_NHAN_MAU.matcher((String) cot[6]);
+            if (m.matches()) {
+                ketQua.add(new BenhNhanMau(new BenhNhanLon((Long) cot[0], (Long) cot[1], (String) cot[2],
+                        (LocalDate) cot[3], (GioiTinh) cot[4], (String) cot[5], (String) cot[6]),
+                        Integer.parseInt(m.group(1))));
+            }
+        }
+        return ketQua;
+    }
+
+    /** Các ngày (mọi trạng thái) đã có lịch hẹn của từng hồ sơ: 1 bệnh nhân không có 2 lịch trong 1 ngày. */
+    private Map<Long, Set<LocalDate>> timNgayCoLichHen(List<Long> idHoSo) {
+        Map<Long, Set<LocalDate>> ketQua = new HashMap<>();
+        @SuppressWarnings("unchecked")
+        List<Object[]> dong = entityManager.createNativeQuery("""
+                SELECT DISTINCT l.id_ho_so_benh_nhan, DATE(k.gio_bat_dau) FROM lich_hen l
+                JOIN khung_gio_kham k ON k.id_khung_gio = l.id_khung_gio
+                WHERE l.id_ho_so_benh_nhan IN (:idHoSo)
+                """).setParameter("idHoSo", idHoSo).getResultList();
+        for (Object[] cot : dong) {
+            // Câu native: DATE() có thể về LocalDate hoặc java.sql.Date tuỳ driver
+            LocalDate ngay = cot[1] instanceof java.sql.Date d ? d.toLocalDate() : (LocalDate) cot[1];
+            ketQua.computeIfAbsent(((Number) cot[0]).longValue(), k -> new HashSet<>()).add(ngay);
+        }
+        return ketQua;
+    }
+
+    /**
+     * Tạo các trạng thái còn thiếu của 1 bệnh nhân. Sắp tới: bác sĩ của bệnh mạn tính; đã huỷ / không đến: bác sĩ của
+     * bệnh cấp tính; cặp đổi lịch: bác sĩ bệnh mạn tính. Lịch quá khứ thứ {@code i} nhắm ngày hôm nay - (8 + so % 20 + 10i).
+     */
+    private void boSungTrangThai(BoSungTrangThai boSung, BenhNhanThieu bn, Set<LocalDate> ngayCuaBenhNhan,
+            List<String> thieuCho) {
+        int so = bn.so();
+        ChuoiBenh manTinh = BenhSuMau.manTinh(so);
+        ChuoiBenh capTinh = BenhSuMau.capTinh(so);
+        BacSiLon bacSiManTinh = chonBacSi(manTinh, so, boSung.idChuyenKhoaTheoTen(), boSung.bacSiTheoChuyenKhoa());
+        BacSiLon bacSiCapTinh = chonBacSi(capTinh, so, boSung.idChuyenKhoaTheoTen(), boSung.bacSiTheoChuyenKhoa());
+        LocalDate homNay = boSung.boiCanh().homNay();
+        int viTriQuaKhu = 0;
+        for (TrangThaiLichHen trangThai : bn.thieu()) {
+            if (trangThai == TrangThaiLichHen.KHONG_DEN && bn.thieu().contains(TrangThaiLichHen.DA_HUY_DO_DOI_LICH)) {
+                continue;
+            }
+            boolean daTao;
+            if (trangThai == TrangThaiLichHen.DA_XAC_NHAN) {
+                daTao = taoLichSapToi(boSung, bn, bacSiManTinh, manTinh, ngayCuaBenhNhan);
+            } else {
+                LocalDate dich = homNay.minusDays(8L + so % 20 + 10L * viTriQuaKhu++);
+                daTao = trangThai == TrangThaiLichHen.DA_HUY_DO_DOI_LICH
+                        ? taoCapDoiLich(boSung, bn, bacSiManTinh, manTinh, dich, ngayCuaBenhNhan)
+                        : taoLichDaQua(boSung, bn, bacSiCapTinh, capTinh, trangThai, dich, ngayCuaBenhNhan);
+            }
+            if (!daTao) {
+                thieuCho.add("benhnhan%02d %s".formatted(so, trangThai));
+            }
+        }
+    }
+
+    /** 1 lượt trống của ca sắp tới, bác sĩ của bệnh trước rồi tới bác sĩ khác cùng chuyên khoa. */
+    private boolean taoLichSapToi(BoSungTrangThai boSung, BenhNhanThieu bn, BacSiLon bacSi, ChuoiBenh benh,
+            Set<LocalDate> ngayCuaBenhNhan) {
+        if (bacSi == null) {
+            return false;
+        }
+        List<BacSiLon> ungVien = new ArrayList<>();
+        ungVien.add(bacSi);
+        boSung.bacSiTheoChuyenKhoa().getOrDefault(bacSi.idChuyenKhoa(), List.of()).stream()
+                .filter(khac -> !khac.id().equals(bacSi.id())).forEach(ungVien::add);
+        LocalDate homNay = boSung.boiCanh().homNay();
+        LocalDate dich = homNay.plusDays(7L + bn.so() % 14);
+        for (BacSiLon chon : ungVien) {
+            LuotLon luot = timLuotSapToi(chon, homNay, dich, ngayCuaBenhNhan);
+            if (luot != null) {
+                ngayCuaBenhNhan.add(luot.gioBatDau().toLocalDate());
+                taoLichHenDuTrangThai(boSung, luot, bn.benhNhan(), TrangThaiLichHen.DA_XAC_NHAN, benh.lyDoTaiKham(),
+                        true);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Lượt trống (không lịch hẹn nào đang chiếm) của ca đang hoạt động của bác sĩ trong [hôm nay + 2, hôm nay + 27], không
+     * phải ngày nghỉ, bắt đầu sau 1 ngày nữa, gần ngày {@code dich} nhất; bỏ các ngày bệnh nhân đã có lịch.
+     */
+    private LuotLon timLuotSapToi(BacSiLon bacSi, LocalDate homNay, LocalDate dich, Set<LocalDate> ngayCuaBenhNhan) {
+        @SuppressWarnings("unchecked")
+        List<Object[]> dong = entityManager.createNativeQuery("""
+                SELECT k.id_khung_gio, l.id_lich_lam_viec, l.id_bac_si, l.id_phong_kham, k.gio_bat_dau
+                FROM lich_lam_viec l JOIN khung_gio_kham k ON k.id_lich_lam_viec = l.id_lich_lam_viec
+                WHERE l.id_bac_si = :idBacSi AND l.trang_thai = 'HOAT_DONG' AND l.ngay_lam_viec BETWEEN :tu AND :den
+                  AND NOT EXISTS (SELECT 1 FROM ngay_nghi_benh_vien n WHERE n.ngay = l.ngay_lam_viec)
+                  AND k.trang_thai = 'CON_TRONG' AND k.gio_bat_dau > NOW() + INTERVAL 1 DAY
+                  AND NOT EXISTS (SELECT 1 FROM lich_hen h WHERE h.id_khung_gio_hieu_luc = k.id_khung_gio)
+                ORDER BY ABS(DATEDIFF(l.ngay_lam_viec, :dich)), k.gio_bat_dau
+                LIMIT :gioiHan
+                """)
+                .setParameter("idBacSi", bacSi.id())
+                .setParameter("tu", homNay.plusDays(SO_NGAY_SAP_TOI_DAU))
+                .setParameter("den", homNay.plusDays(SO_NGAY_SAP_TOI_CUOI))
+                .setParameter("dich", dich)
+                .setParameter("gioiHan", SO_LUOT_SAP_TOI_UNG_VIEN)
+                .getResultList();
+        for (Object[] cot : dong) {
+            // Câu native: MySQL datetime có thể về LocalDateTime hoặc Timestamp tuỳ driver
+            LocalDateTime gioBatDau = cot[4] instanceof java.sql.Timestamp t ? t.toLocalDateTime()
+                    : (LocalDateTime) cot[4];
+            if (!ngayCuaBenhNhan.contains(gioBatDau.toLocalDate())) {
+                return new LuotLon(((Number) cot[0]).longValue(), ((Number) cot[1]).longValue(),
+                        ((Number) cot[2]).longValue(), ((Number) cot[3]).longValue(), gioBatDau);
+            }
+        }
+        return null;
+    }
+
+    /** DA_HUY / BI_TU_CHOI / QUAN_TRI_HUY / KHONG_DEN trên 1 lượt đã qua chưa có lịch hẹn ({@link #timLuot}). */
+    private boolean taoLichDaQua(BoSungTrangThai boSung, BenhNhanThieu bn, BacSiLon bacSi, ChuoiBenh benh,
+            TrangThaiLichHen trangThai, LocalDate dich, Set<LocalDate> ngayCuaBenhNhan) {
+        if (bacSi == null) {
+            return false;
+        }
+        LuotLon luot = timLuot(bacSi, dich, ngayCuaBenhNhan, boSung.boiCanh());
+        if (luot == null) {
+            return false;
+        }
+        taoLichHenDuTrangThai(boSung, luot, bn.benhNhan(), trangThai, benh.lyDoLanDau(), true);
+        return true;
+    }
+
+    /**
+     * Như {@code HuyDoiLichServiceImpl.doi}: lịch cũ DA_HUY_DO_DOI_LICH (lượt được trả) trỏ sang lịch mới qua dòng lịch
+     * sử DOI_LICH; lịch mới ({@code lichHenCu} = lịch cũ, cùng kênh và người đặt, không dòng DAT_LICH như
+     * {@code datLaiTuLichCu}) đã qua mà không đến. Lịch cũ trước lịch mới ít nhất {@link #SO_NGAY_CU_TRUOC_MOI} ngày.
+     */
+    private boolean taoCapDoiLich(BoSungTrangThai boSung, BenhNhanThieu bn, BacSiLon bacSi, ChuoiBenh benh,
+            LocalDate dich, Set<LocalDate> ngayCuaBenhNhan) {
+        if (bacSi == null) {
+            return false;
+        }
+        LuotLon luotMoi = timLuot(bacSi, dich, ngayCuaBenhNhan, boSung.boiCanh());
+        if (luotMoi == null) {
+            return false;
+        }
+        LuotLon luotCu = timLuot(bacSi, luotMoi.gioBatDau().toLocalDate().minusDays(SO_NGAY_CU_TRUOC_MOI),
+                ngayCuaBenhNhan, boSung.boiCanh());
+        if (luotCu == null) {
+            return false;
+        }
+        LichHen cu = taoLichHenDuTrangThai(boSung, luotCu, bn.benhNhan(), TrangThaiLichHen.DA_HUY_DO_DOI_LICH,
+                benh.lyDoTaiKham(), true);
+        LichHen moi = taoLichHenDuTrangThai(boSung, luotMoi, bn.benhNhan(), TrangThaiLichHen.KHONG_DEN,
+                benh.lyDoTaiKham(), false);
+        moi.setLichHenCu(cu);
+        moi.setKenhDat(cu.getKenhDat());
+        moi.setTaiKhoanDat(cu.getTaiKhoanDat());
+        NguoiLam nguoi = nguoiLam(cu.getKenhDat(), entityManager.getReference(TaiKhoan.class, bn.benhNhan().idTaiKhoan()),
+                boSung.idTaiKhoanAdmin());
+        entityManager.persist(LichSuLichHen.tao(cu, SuKienLichHen.DOI_LICH, nguoi.loai(), nguoi.taiKhoan(), null, moi));
+        return true;
+    }
+
+    private LichHen taoLichHenDuTrangThai(BoSungTrangThai boSung, LuotLon luot, BenhNhanLon benhNhan,
+            TrangThaiLichHen trangThai, String lyDoKham, boolean ghiDatLich) {
+        PhongNgay phongNgay = new PhongNgay(luot.idPhong(), luot.gioBatDau().toLocalDate());
+        int soThuTu = boSung.soThuTuTrongNgay().computeIfAbsent(phongNgay, this::demLichHenTrongNgay) + 1;
+        boSung.soThuTuTrongNgay().put(phongNgay, soThuTu);
+        LichHen lichHen = taoLichHen((int) (boSung.maTraCuuDau() + boSung.idMoi().size()), luot, benhNhan, trangThai,
+                soThuTu, lyDoKham, boSung.idTaiKhoanAdmin(), ghiDatLich);
+        boSung.idMoi().add(lichHen.getId());
+        return lichHen;
+    }
+
+    /**
+     * Như {@link #danhDauLichSuKhamMoi}, theo id: lượt của lịch sắp tới / không đến thành đã đặt (lịch đã huỷ trả lượt
+     * nên giữ còn trống); ngày tạo lùi về trước giờ khám, ngày cập nhật là lúc huỷ (2 ngày trước giờ khám), lúc đóng ngày
+     * khám (không đến) hoặc bằng ngày tạo (sắp tới); lịch sắp tới tắt nhắc lịch như {@link #tatNhacLich}. Lịch mới của
+     * cặp đổi lịch tạo đúng lúc lịch cũ bị đổi.
+     */
+    private void danhDauDuTrangThai(List<Long> idLichHen) {
+        for (int tu = 0; tu < idLichHen.size(); tu += 1000) {
+            List<Long> ids = idLichHen.subList(tu, Math.min(tu + 1000, idLichHen.size()));
+            for (String sql : List.of("""
+                    UPDATE khung_gio_kham k JOIN lich_hen l ON l.id_khung_gio = k.id_khung_gio
+                    SET k.trang_thai = 'DA_DAT'
+                    WHERE l.id_lich_hen IN (:ids) AND l.trang_thai IN ('DA_XAC_NHAN', 'KHONG_DEN')
+                    """, """
+                    UPDATE lich_hen l JOIN khung_gio_kham k ON k.id_khung_gio = l.id_khung_gio
+                    SET l.ngay_tao = CASE WHEN k.gio_bat_dau > NOW() THEN NOW(6) - INTERVAL (1 + l.id_lich_hen % 5) DAY
+                            ELSE k.gio_bat_dau - INTERVAL 5 DAY END,
+                        l.ngay_cap_nhat = CASE l.trang_thai
+                            WHEN 'DA_XAC_NHAN' THEN NOW(6) - INTERVAL (1 + l.id_lich_hen % 5) DAY
+                            WHEN 'KHONG_DEN' THEN k.gio_ket_thuc
+                            ELSE k.gio_bat_dau - INTERVAL 2 DAY END,
+                        l.nhac_moc_da_xu_ly = CASE WHEN l.trang_thai = 'DA_XAC_NHAN' THEN 0 ELSE l.nhac_moc_da_xu_ly END
+                    WHERE l.id_lich_hen IN (:ids)
+                    """, """
+                    UPDATE lich_hen n JOIN lich_hen o ON o.id_lich_hen = n.id_lich_hen_cu
+                    SET n.ngay_tao = o.ngay_cap_nhat
+                    WHERE n.id_lich_hen IN (:ids)
+                    """, """
+                    UPDATE lich_su_thay_doi s JOIN lich_hen l ON l.id_lich_hen = s.id_lich_hen
+                    SET s.ngay_tao = CASE WHEN s.hanh_dong = 'DAT_LICH' THEN l.ngay_tao ELSE l.ngay_cap_nhat END
+                    WHERE s.loai = 'LICH_HEN' AND l.id_lich_hen IN (:ids)
+                    """)) {
+                entityManager.createNativeQuery(sql).setParameter("ids", ids).executeUpdate();
+            }
+        }
+    }
+
     private void tatNhacLich(Moc moc) {
         chay("""
                 UPDATE lich_hen SET nhac_moc_da_xu_ly = 0
@@ -1418,15 +1909,253 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
                 """, moc.tinNhan(), null);
     }
 
+    // ===================== Ít nhất 4 đánh giá mỗi bác sĩ mẫu (DOANTOTNGH-42 p4) =====================
+
+    private static final int SO_DANH_GIA_TOI_THIEU_MOI_BAC_SI = 4;
+    /** Hồ sơ còn ít nhất chừng này lượt chưa đánh giá sau khi bước này đánh giá lượt có sẵn, để vẫn thử gửi đánh giá được. */
+    private static final int SO_LUOT_CHUA_DANH_GIA_GIU_LAI = 3;
+    /**
+     * Ngày đích của lượt khám mới xa nhất 7 + 55 = 62 ngày trước, {@link #timLuot} lùi thêm 28 ngày: 90 ngày, trong khoảng
+     * bối cảnh biết ca nên {@link #moLuot} không tạo ca trùng.
+     */
+    private static final int SO_NGAY_LUI_DANH_GIA = 100;
+    private static final int SO_LAN_KHONG_CO_LUOT_TOI_DA = 15;
+    private static final int SO_BAC_SI_MOI_LAN_DON = 20;
+    /**
+     * Số sao theo nhóm bác sĩ ({@code so % 5}), theo thứ tự đánh giá của bác sĩ ({@code % 4}): bác sĩ chỉ có đánh giá mẫu
+     * trung bình 4,75 / 4,5 / 4 / 3,75 / 3,25; khoảng 10% đánh giá thêm có 1-2 sao.
+     */
+    private static final int[][] SAO_THEO_NHOM = { { 5, 5, 4, 5 }, { 4, 5, 5, 4 }, { 5, 4, 3, 4 }, { 4, 5, 2, 4 },
+            { 3, 4, 1, 5 } };
+
+    /** 1 lượt khám đã hoàn thành chưa có đánh giá của hồ sơ bệnh nhân mẫu. */
+    private record LuotChuaDanhGia(Long idLichHen, Long idHoSo) {
+    }
+
+    private record DanhGiaCho(Long idLichHen, Long idTaiKhoan, int soSao, int soBacSi) {
+    }
+
+    @Override
+    @Transactional
+    public int boSungDanhGiaMoiBacSi(LocalDate homNay) {
+        long batDau = System.currentTimeMillis();
+        Long idAdmin = timIdAdmin();
+        List<BacSiLon> bacSi = idAdmin == null ? List.of() : timBacSi(1, DuLieuMauLon.SO_BAC_SI_TOI_DA);
+        if (bacSi.isEmpty()) {
+            return 0;
+        }
+        // Tính cả đánh giá đã ẩn: quản trị viên ẩn 1 đánh giá khi thử kiểm duyệt thì lần khởi động sau không thêm bù
+        Map<Long, Integer> daCo = new HashMap<>();
+        Map<Long, Set<Long>> nguoiDaDanhGia = new HashMap<>();
+        @SuppressWarnings("unchecked")
+        List<Object[]> dongDanhGia = entityManager.createNativeQuery("""
+                SELECT id_bac_si, danh_gia_id_tai_khoan FROM lich_hen
+                WHERE id_bac_si IN (:ids) AND danh_gia_ngay_tao IS NOT NULL AND danh_gia_so_sao IS NOT NULL
+                """).setParameter("ids", idBacSi(bacSi)).getResultList();
+        for (Object[] cot : dongDanhGia) {
+            Long id = ((Number) cot[0]).longValue();
+            daCo.merge(id, 1, Integer::sum);
+            if (cot[1] != null) {
+                nguoiDaDanhGia.computeIfAbsent(id, k -> new HashSet<>()).add(((Number) cot[1]).longValue());
+            }
+        }
+        if (bacSi.stream().allMatch(b -> daCo.getOrDefault(b.id(), 0) >= SO_DANH_GIA_TOI_THIEU_MOI_BAC_SI)) {
+            return 0;
+        }
+
+        List<BenhNhanMau> benhNhan = timBenhNhanMauDangHoatDong();
+        Map<Long, BenhNhanMau> benhNhanTheoHoSo = new HashMap<>();
+        benhNhan.forEach(bn -> benhNhanTheoHoSo.put(bn.benhNhan().idHoSo(), bn));
+        Map<Long, List<LuotChuaDanhGia>> luotCoSanTheoBacSi = new HashMap<>();
+        Map<Long, Integer> chuaDanhGia = new HashMap<>();
+        if (!benhNhan.isEmpty()) {
+            @SuppressWarnings("unchecked")
+            List<Object[]> dongLuot = entityManager.createNativeQuery("""
+                    SELECT l.id_lich_hen, l.id_bac_si, l.id_ho_so_benh_nhan FROM lich_hen l
+                    JOIN khung_gio_kham k ON k.id_khung_gio = l.id_khung_gio
+                    WHERE l.id_ho_so_benh_nhan IN (:idHoSo) AND l.trang_thai = 'DA_HOAN_THANH'
+                      AND l.danh_gia_so_sao IS NULL AND k.gio_ket_thuc < NOW()
+                    ORDER BY l.id_lich_hen
+                    """).setParameter("idHoSo", benhNhanTheoHoSo.keySet()).getResultList();
+            for (Object[] cot : dongLuot) {
+                Long idHoSo = ((Number) cot[2]).longValue();
+                luotCoSanTheoBacSi.computeIfAbsent(((Number) cot[1]).longValue(), k -> new ArrayList<>())
+                        .add(new LuotChuaDanhGia(((Number) cot[0]).longValue(), idHoSo));
+                chuaDanhGia.merge(idHoSo, 1, Integer::sum);
+            }
+        }
+        Map<Long, String> tenChuyenKhoa = new HashMap<>();
+        timIdChuyenKhoaTheoTen().forEach((ten, id) -> tenChuyenKhoa.put(id, ten));
+        Map<String, Long> idThuoc = timThuocKe();
+        List<String> khongKhop = BenhSuMau.kiemTra(new HashSet<>(tenChuyenKhoa.values()), idThuoc.keySet());
+        if (!khongKhop.isEmpty()) {
+            log.warn("Đánh giá mẫu theo bác sĩ: không khớp danh mục, bỏ qua các mục này: {}", khongKhop);
+        }
+        Long idThuocDuPhong = idThuoc.values().stream().min(Long::compare).orElse(null);
+        BoiCanh boiCanh = taoBoiCanh(homNay, idAdmin, bacSi, SO_NGAY_LUI_DANH_GIA);
+        Map<Long, Set<LocalDate>> ngayTheoHoSo = benhNhan.isEmpty() ? new HashMap<>()
+                : timNgayCoLichHen(new ArrayList<>(benhNhanTheoHoSo.keySet()));
+        long maTraCuuDau = maTraCuuDau();
+        Map<PhongNgay, Integer> soThuTuTrongNgay = new HashMap<>();
+        Long idTaiKhoanAdmin = timIdTaiKhoanAdmin(idAdmin);
+
+        List<DanhGiaCho> hangCho = new ArrayList<>();
+        List<Long> idLichHenMoi = new ArrayList<>();
+        List<String> conThieu = new ArrayList<>();
+        int soLuotCoSan = 0;
+        int tongThieu = 0;
+        int soBacSiDaXet = 0;
+        for (BacSiLon bs : bacSi) {
+            int coSan = daCo.getOrDefault(bs.id(), 0);
+            if (coSan >= SO_DANH_GIA_TOI_THIEU_MOI_BAC_SI) {
+                continue;
+            }
+            Set<Long> nguoi = nguoiDaDanhGia.computeIfAbsent(bs.id(), k -> new HashSet<>());
+            int them = 0;
+
+            // 1. Lượt có sẵn, hồ sơ còn nhiều lượt chưa đánh giá nhất trước
+            List<LuotChuaDanhGia> luotCoSan = new ArrayList<>(luotCoSanTheoBacSi.getOrDefault(bs.id(), List.of()));
+            luotCoSan.sort(Comparator
+                    .comparingInt((LuotChuaDanhGia luot) -> -chuaDanhGia.getOrDefault(luot.idHoSo(), 0))
+                    .thenComparing(LuotChuaDanhGia::idLichHen));
+            for (LuotChuaDanhGia luot : luotCoSan) {
+                if (coSan + them >= SO_DANH_GIA_TOI_THIEU_MOI_BAC_SI) {
+                    break;
+                }
+                Long idTaiKhoan = benhNhanTheoHoSo.get(luot.idHoSo()).benhNhan().idTaiKhoan();
+                int conLai = chuaDanhGia.getOrDefault(luot.idHoSo(), 0);
+                if (nguoi.contains(idTaiKhoan) || conLai - 1 < SO_LUOT_CHUA_DANH_GIA_GIU_LAI) {
+                    continue;
+                }
+                chuaDanhGia.put(luot.idHoSo(), conLai - 1);
+                nguoi.add(idTaiKhoan);
+                hangCho.add(new DanhGiaCho(luot.idLichHen(), idTaiKhoan, saoCua(bs, coSan + them), bs.so()));
+                them++;
+                soLuotCoSan++;
+            }
+
+            // 2. Lượt khám mới đúng chuyên khoa, đánh giá ngay
+            if (coSan + them < SO_DANH_GIA_TOI_THIEU_MOI_BAC_SI && idThuocDuPhong != null && !benhNhan.isEmpty()) {
+                String tenKhoa = tenChuyenKhoa.get(bs.idChuyenKhoa());
+                List<ChuoiBenh> benhCuaKhoa = tenKhoa == null ? List.of() : BenhSuMau.choChuyenKhoa(tenKhoa);
+                if (benhCuaKhoa.isEmpty()) {
+                    benhCuaKhoa = BenhSuMau.choChuyenKhoa("Nội tổng quát");
+                }
+                GioiTinh chiGioiTinh = tenKhoa == null ? null : BenhSuMau.gioiTinhRieng(tenKhoa);
+                int n = benhNhan.size();
+                int dau = bs.so() * 7 % n;
+                int lanThu = 0;
+                int khongCoLuot = 0;
+                for (int k = 0; k < n && coSan + them < SO_DANH_GIA_TOI_THIEU_MOI_BAC_SI && !benhCuaKhoa.isEmpty()
+                        && khongCoLuot < SO_LAN_KHONG_CO_LUOT_TOI_DA; k++) {
+                    BenhNhanMau bn = benhNhan.get((dau + k) % n);
+                    Long idTaiKhoan = bn.benhNhan().idTaiKhoan();
+                    if (nguoi.contains(idTaiKhoan)
+                            || chiGioiTinh != null && chiGioiTinh != bn.benhNhan().gioiTinh()) {
+                        continue;
+                    }
+                    int j = lanThu++;
+                    LocalDate dich = homNay.minusDays(7L + (bs.so() * 5L + j * 11L) % 56);
+                    Set<LocalDate> ngayCuaBenhNhan = ngayTheoHoSo.computeIfAbsent(bn.benhNhan().idHoSo(),
+                            x -> new HashSet<>());
+                    LuotLon luot = timLuot(bs, dich, ngayCuaBenhNhan, boiCanh);
+                    if (luot == null) {
+                        khongCoLuot++;
+                        continue;
+                    }
+                    ChuoiBenh benh = benhCuaKhoa.get((bs.so() + bn.so()) % benhCuaKhoa.size());
+                    PhongNgay phongNgay = new PhongNgay(luot.idPhong(), luot.gioBatDau().toLocalDate());
+                    int soThuTu = soThuTuTrongNgay.computeIfAbsent(phongNgay, this::demLichHenTrongNgay) + 1;
+                    soThuTuTrongNgay.put(phongNgay, soThuTu);
+                    LichHen lichHen = taoLichHen((int) (maTraCuuDau + idLichHenMoi.size()), luot, bn.benhNhan(),
+                            TrangThaiLichHen.DA_HOAN_THANH, soThuTu, benh.lyDoLanDau(), idTaiKhoanAdmin, true);
+                    taoHoSoTheoBenh(lichHen,
+                            new LanKhamMoi(benh, 0, 1, luot,
+                                    luot.gioBatDau().toLocalDate().plusDays(benh.soNgayGiua())),
+                            new BenhNhanCanKham(bn.benhNhan(), bn.so(), 0), idLichHenMoi.size(), idThuoc,
+                            idThuocDuPhong);
+                    idLichHenMoi.add(lichHen.getId());
+                    nguoi.add(idTaiKhoan);
+                    hangCho.add(new DanhGiaCho(lichHen.getId(), idTaiKhoan, saoCua(bs, coSan + them), bs.so()));
+                    them++;
+                }
+            }
+            int thieu = SO_DANH_GIA_TOI_THIEU_MOI_BAC_SI - coSan - them;
+            if (thieu > 0) {
+                conThieu.add("bacsi%02d thiếu %d".formatted(bs.so(), thieu));
+                tongThieu += thieu;
+            }
+            if (++soBacSiDaXet % SO_BAC_SI_MOI_LAN_DON == 0) {
+                xoaBoNho();
+            }
+        }
+        xoaBoNho();
+        danhDauLichSuKhamMoi(idLichHenMoi);
+        ghiDanhGiaTheoBacSi(hangCho);
+        log.info("Đánh giá mẫu theo bác sĩ: thêm {} đánh giá ({} lượt khám có sẵn, {} lượt khám mới), {} bác sĩ còn"
+                + " thiếu {} đánh giá trong {} ms", hangCho.size(), soLuotCoSan, idLichHenMoi.size(), conThieu.size(),
+                tongThieu, System.currentTimeMillis() - batDau);
+        if (!conThieu.isEmpty()) {
+            log.info("Đánh giá mẫu theo bác sĩ: còn thiếu {}", conThieu.subList(0, Math.min(20, conThieu.size())));
+        }
+        return hangCho.size();
+    }
+
+    private static int saoCua(BacSiLon bacSi, int thuTuDanhGia) {
+        int[] mau = SAO_THEO_NHOM[bacSi.so() % SAO_THEO_NHOM.length];
+        return mau[thuTuDanhGia % mau.length];
+    }
+
+    /**
+     * Đánh giá là các cột của lịch hẹn, entity không ghi: mỗi đánh giá 1 câu UPDATE, ngày đánh giá 2..47 giờ sau giờ khám
+     * (không quá hiện tại). Như {@link #boSungDanhGiaDaDang}: mỗi đánh giá thứ 4 không có nhận xét, mỗi đánh giá thứ 5 đã
+     * được sửa 1 ngày sau. Chỉ ghi lịch hẹn còn chưa có đánh giá.
+     */
+    private void ghiDanhGiaTheoBacSi(List<DanhGiaCho> hangCho) {
+        for (int i = 0; i < hangCho.size(); i++) {
+            DanhGiaCho danhGia = hangCho.get(i);
+            List<String> cau = DuLieuMauLon.NHAN_XET_THEO_SAO.get(danhGia.soSao());
+            entityManager.createNativeQuery("""
+                    UPDATE lich_hen l JOIN khung_gio_kham k ON k.id_khung_gio = l.id_khung_gio
+                    SET l.danh_gia_so_sao = :soSao, l.danh_gia_nhan_xet = :nhanXet,
+                        l.danh_gia_id_tai_khoan = :idTaiKhoan,
+                        l.danh_gia_ngay_tao = LEAST(k.gio_ket_thuc + INTERVAL :gio HOUR, NOW()),
+                        l.danh_gia_ngay_cap_nhat = LEAST(k.gio_ket_thuc + INTERVAL (:gio + :sua) HOUR, NOW())
+                    WHERE l.id_lich_hen = :id AND l.danh_gia_so_sao IS NULL
+                    """)
+                    .setParameter("soSao", danhGia.soSao())
+                    .setParameter("nhanXet", i % 4 == 3 ? null : cau.get((danhGia.soBacSi() + i) % cau.size()))
+                    .setParameter("idTaiKhoan", danhGia.idTaiKhoan())
+                    .setParameter("gio", 2 + i * 7 % 46)
+                    .setParameter("sua", i % 5 == 4 ? 24 : 0)
+                    .setParameter("id", danhGia.idLichHen())
+                    .executeUpdate();
+        }
+    }
+
     // ===== Ca sắp tới đặt sẵn 1 nửa + hạn đặt lịch (DOANTOTNGH-28 p3) =====
 
     /** Khách đặt sẵn: hồ sơ không tài khoản, số 301..500 (bệnh nhân 7..102, người thân 201..234). */
     private static final int SO_KHACH_DAU = 301;
     private static final int SO_KHACH_DAT_SAN = 200;
     private static final int SO_LICH_HEN_MOI_LAN_DON = 500;
+    // Giá trị nâng để thử, theo giới hạn của CapNhatCauHinhRequest (form cấu hình của quản trị viên vẫn lưu được)
     /** Trần của {@code so_ngay_dat_truoc_toi_da}, như kiểm tra ở API sửa cấu hình. */
     private static final int SO_NGAY_DAT_TRUOC_TRAN = 180;
+    /** Trần của {@code so_ngay_xep_truoc_toi_da}. */
+    private static final int SO_NGAY_XEP_TRUOC_TRAN = 365;
+    /** 2 ca × 3,5 giờ × 7 ngày = 49 giờ, chừa chỗ để thử thêm ca (trần 168). */
+    private static final int SO_GIO_MOI_TUAN_DE_THU = 56;
+    /** Trần của {@code so_lich_hieu_luc_toi_da_moi_ho_so}. */
+    private static final int SO_LICH_MOI_HO_SO_TRAN = 20;
+    /** Trần của {@code so_lich_hieu_luc_toi_da_moi_sdt}. */
+    private static final int SO_LICH_MOI_SO_DIEN_THOAI_TRAN = 50;
+    // Tên trường ghi vào lịch sử, như CauHinhServiceImpl.TruongCauHinh
     private static final String TRUONG_SO_NGAY_DAT_TRUOC = "soNgayDatTruocToiDa";
+    private static final String TRUONG_SO_NGAY_XEP_TRUOC = "soNgayXepTruocToiDa";
+    private static final String TRUONG_SO_GIO_MOI_TUAN = "soGioToiDaMoiTuan";
+    private static final String TRUONG_SO_LICH_MOI_HO_SO = "soLichHieuLucToiDaMoiHoSo";
+    private static final String TRUONG_SO_LICH_MOI_SO_DIEN_THOAI = "soLichHieuLucToiDaMoiSoDienThoai";
     private static final List<TrangThaiLichHen> TRANG_THAI_CHIEM_KHUNG_GIO = Arrays.stream(TrangThaiLichHen.values())
             .filter(TrangThaiLichHen::chiemKhungGio).toList();
 
@@ -1434,24 +2163,81 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
     private record LuotCa(LuotLon luot, int viTri, boolean trong) {
     }
 
+    /** Những gì mọi cửa sổ của 1 lần đặt sẵn dùng chung. */
+    private record DatSan(Set<Long> idBacSi, Long idTaiKhoanAdmin, List<BenhNhanLon> khach, long maTraCuuDau,
+            LocalDate ngayCuoi) {
+    }
+
+    /** Kết quả 1 cửa sổ: số lịch hẹn đã thêm, vào bao nhiêu ca. */
+    private record KetQuaDatSan(int soLichHen, int soCa) {
+    }
+
     @Override
-    @Transactional
     public int lapNuaCaSapToi(LocalDate homNay) {
         long batDau = System.currentTimeMillis();
+        DatSan datSan = giaoDich.execute(trangThai -> chuanBiDatSan(homNay));
+        if (datSan == null) {
+            return 0;
+        }
+        int soLichHen = 0;
+        int soCa = 0;
+        for (LocalDate tu = homNay; !tu.isAfter(datSan.ngayCuoi()); tu = tu.plusDays(SO_NGAY_MOI_GIAO_DICH)) {
+            LocalDate tuCuaSo = tu;
+            LocalDate denCuaSo = min(tu.plusDays(SO_NGAY_MOI_GIAO_DICH - 1L), datSan.ngayCuoi());
+            int daTao = soLichHen;
+            KetQuaDatSan ketQua = giaoDich.execute(trangThai -> datSanTrongKhoang(datSan, tuCuaSo, denCuaSo, daTao));
+            soLichHen += ketQua.soLichHen();
+            soCa += ketQua.soCa();
+        }
+        log.info("Ca sắp tới đặt sẵn 1 nửa: thêm {} lịch hẹn vào {} ca trong {} ms", soLichHen, soCa,
+                System.currentTimeMillis() - batDau);
+        return soLichHen;
+    }
+
+    /** Bác sĩ mẫu, khách đặt sẵn, số đầu của mã tra cứu và ngày cuối có ca đang hoạt động; null = không có gì để đặt. */
+    private DatSan chuanBiDatSan(LocalDate homNay) {
         Long idAdmin = timIdAdmin();
         List<BacSiLon> bacSi = timBacSi(1, DuLieuMauLon.SO_BAC_SI_TOI_DA);
         if (idAdmin == null || bacSi.isEmpty()) {
-            return 0;
+            return null;
         }
+        Set<Long> idBacSi = idBacSi(bacSi);
+        LocalDate ngayCuoi = entityManager.createQuery("""
+                select max(l.ngayLamViec) from LichLamViec l
+                where l.bacSi.id in :idBacSi and l.ngayLamViec >= :homNay and l.trangThai = :hoatDong
+                """, LocalDate.class)
+                .setParameter("idBacSi", idBacSi)
+                .setParameter("homNay", homNay)
+                .setParameter("hoatDong", TrangThaiLichLamViec.HOAT_DONG)
+                .getSingleResult();
+        if (ngayCuoi == null) {
+            return null;
+        }
+        List<BenhNhanLon> khach = timHoacTaoKhach();
+        if (khach.isEmpty()) {
+            return null;
+        }
+        Long idTaiKhoanAdmin = entityManager
+                .createQuery("select q.taiKhoan.id from QuanTriVien q where q.id = :id", Long.class)
+                .setParameter("id", idAdmin).getSingleResult();
+        return new DatSan(idBacSi, idTaiKhoanAdmin, khach, maTraCuuDau(), ngayCuoi);
+    }
+
+    /**
+     * Đặt sẵn cho ca đang hoạt động trong {@code [tuNgay, denNgay]} tới đủ 1 nửa, trong transaction của nơi gọi.
+     * {@code daTao} = số lịch các cửa sổ trước đã thêm, để mã tra cứu nối tiếp.
+     */
+    private KetQuaDatSan datSanTrongKhoang(DatSan datSan, LocalDate tuNgay, LocalDate denNgay, int daTao) {
         Set<LocalDate> ngayNghi = new HashSet<>(entityManager
-                .createQuery("select n.ngay from NgayNghiBenhVien n where n.ngay >= :homNay", LocalDate.class)
-                .setParameter("homNay", homNay).getResultList());
+                .createQuery("select n.ngay from NgayNghiBenhVien n where n.ngay between :tu and :den", LocalDate.class)
+                .setParameter("tu", tuNgay).setParameter("den", denNgay).getResultList());
         Set<Long> daCoLich = new HashSet<>(entityManager.createQuery("""
                 select h.khungGio.id from LichHen h join h.khungGio k join k.lichLamViec l
-                where l.bacSi.id in :idBacSi and l.ngayLamViec >= :homNay and h.trangThai in :chiem
+                where l.bacSi.id in :idBacSi and l.ngayLamViec between :tu and :den and h.trangThai in :chiem
                 """, Long.class)
-                .setParameter("idBacSi", idBacSi(bacSi))
-                .setParameter("homNay", homNay)
+                .setParameter("idBacSi", datSan.idBacSi())
+                .setParameter("tu", tuNgay)
+                .setParameter("den", denNgay)
                 .setParameter("chiem", TRANG_THAI_CHIEM_KHUNG_GIO)
                 .getResultList());
 
@@ -1460,11 +2246,12 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
         entityManager.createQuery("""
                 select k.id, l.id, l.bacSi.id, l.phongKham.id, k.gioBatDau, k.trangThai, l.soBenhNhanToiDa
                 from KhungGioKham k join k.lichLamViec l
-                where l.bacSi.id in :idBacSi and l.ngayLamViec >= :homNay and l.trangThai = :hoatDong
+                where l.bacSi.id in :idBacSi and l.ngayLamViec between :tu and :den and l.trangThai = :hoatDong
                 order by l.id, k.gioBatDau, k.id
                 """, Object[].class)
-                .setParameter("idBacSi", idBacSi(bacSi))
-                .setParameter("homNay", homNay)
+                .setParameter("idBacSi", datSan.idBacSi())
+                .setParameter("tu", tuNgay)
+                .setParameter("den", denNgay)
                 .setParameter("hoatDong", TrangThaiLichLamViec.HOAT_DONG)
                 .getResultList()
                 .forEach(cot -> {
@@ -1497,20 +2284,13 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
             }
         }
         if (chon.isEmpty()) {
-            return 0;
+            return new KetQuaDatSan(0, 0);
         }
 
-        List<BenhNhanLon> khach = timHoacTaoKhach();
-        if (khach.isEmpty()) {
-            return 0;
-        }
-        Long idTaiKhoanAdmin = entityManager
-                .createQuery("select q.taiKhoan.id from QuanTriVien q where q.id = :id", Long.class)
-                .setParameter("id", idAdmin).getSingleResult();
         // Mỗi ngày xếp theo giờ rồi chia vòng cho khách: 2 lần dùng cùng 1 khách trong ngày cách nhau số khách lượt
         chon.sort(Comparator.comparing(LuotLon::gioBatDau).thenComparing(LuotLon::id));
-        long maTraCuuDau = maTraCuuDau();
-        Map<PhongNgay, Integer> soThuTuTrongNgay = new HashMap<>();
+        List<BenhNhanLon> khach = datSan.khach();
+        Map<PhongNgay, Integer> soThuTuTrongNgay = demLichHenTheoPhongNgay(tuNgay, denNgay);
         List<Long> idLichHenMoi = new ArrayList<>();
         LocalDate ngayDangXep = null;
         int thuTuTrongNgay = 0;
@@ -1521,13 +2301,12 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
                 thuTuTrongNgay = 0;
             }
             BenhNhanLon benhNhan = khach.get(thuTuTrongNgay++ % khach.size());
-            PhongNgay phongNgay = new PhongNgay(luot.idPhong(), ngay);
-            int soThuTu = soThuTuTrongNgay.computeIfAbsent(phongNgay, this::demLichHenTrongNgay) + 1;
-            soThuTuTrongNgay.put(phongNgay, soThuTu);
-            LichHen lichHen = taoLichHen((int) (maTraCuuDau + idLichHenMoi.size()), luot, benhNhan,
+            int soThuTu = soThuTuTrongNgay.merge(new PhongNgay(luot.idPhong(), ngay), 1, Integer::sum);
+            int thuTu = daTao + idLichHenMoi.size();
+            LichHen lichHen = taoLichHen((int) (datSan.maTraCuuDau() + thuTu), luot, benhNhan,
                     TrangThaiLichHen.DA_XAC_NHAN, soThuTu,
-                    DuLieuMauLon.LAN_KHAM.get(idLichHenMoi.size() % DuLieuMauLon.LAN_KHAM.size()).lyDoKham(),
-                    idTaiKhoanAdmin);
+                    DuLieuMauLon.LAN_KHAM.get(thuTu % DuLieuMauLon.LAN_KHAM.size()).lyDoKham(),
+                    datSan.idTaiKhoanAdmin(), true);
             idLichHenMoi.add(lichHen.getId());
             if (idLichHenMoi.size() % SO_LICH_HEN_MOI_LAN_DON == 0) {
                 xoaBoNho();
@@ -1535,9 +2314,31 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
         }
         xoaBoNho();
         danhDauLichDatSan(idLichHenMoi);
-        log.info("Ca sắp tới đặt sẵn 1 nửa: thêm {} lịch hẹn vào {} ca trong {} ms", idLichHenMoi.size(), soCa,
-                System.currentTimeMillis() - batDau);
-        return idLichHenMoi.size();
+        return new KetQuaDatSan(idLichHenMoi.size(), soCa);
+    }
+
+    /**
+     * Số lịch hẹn (mọi trạng thái, như {@link #demLichHenTrongNgay}) của mỗi phòng + ngày trong khoảng, bằng 1 câu đếm
+     * gộp thay vì 1 câu mỗi phòng mỗi ngày.
+     */
+    private Map<PhongNgay, Integer> demLichHenTheoPhongNgay(LocalDate tuNgay, LocalDate denNgay) {
+        Map<PhongNgay, Integer> soLichHen = new HashMap<>();
+        @SuppressWarnings("unchecked")
+        List<Object[]> dong = entityManager.createNativeQuery("""
+                SELECT l.id_phong_kham, DATE(k.gio_bat_dau), COUNT(*) FROM lich_hen l
+                JOIN khung_gio_kham k ON k.id_khung_gio = l.id_khung_gio
+                WHERE k.gio_bat_dau >= :tu AND k.gio_bat_dau < :den
+                GROUP BY l.id_phong_kham, DATE(k.gio_bat_dau)
+                """)
+                .setParameter("tu", tuNgay.atStartOfDay())
+                .setParameter("den", denNgay.plusDays(1).atStartOfDay())
+                .getResultList();
+        for (Object[] cot : dong) {
+            // Câu native: DATE() có thể về LocalDate hoặc java.sql.Date tuỳ driver
+            LocalDate ngay = cot[1] instanceof java.sql.Date d ? d.toLocalDate() : (LocalDate) cot[1];
+            soLichHen.put(new PhongNgay(((Number) cot[0]).longValue(), ngay), ((Number) cot[2]).intValue());
+        }
+        return soLichHen;
     }
 
     /**
@@ -1647,13 +2448,11 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
 
     @Override
     @Transactional
-    public int nangHanDatLich(LocalDate homNay) {
-        LocalDate denNgay = properties.denNgay();
+    public int nangCauHinhDeThu(LocalDate homNay) {
         Long idAdmin = timIdAdmin();
-        if (denNgay == null || idAdmin == null || !denNgay.isAfter(homNay)) {
+        if (idAdmin == null) {
             return 0;
         }
-        int canCo = (int) Math.min(SO_NGAY_DAT_TRUOC_TRAN, ChronoUnit.DAYS.between(homNay, denNgay) + 1);
         // Khoá dòng như lần lưu của quản trị viên: không ghi đè lần lưu đang chạy song song
         CauHinhHeThong cauHinh = entityManager.find(CauHinhHeThong.class, CauHinhHeThong.ID,
                 LockModeType.PESSIMISTIC_WRITE);
@@ -1661,23 +2460,49 @@ public class DuLieuMauLonServiceImpl implements DuLieuMauLonService {
             log.info("Chưa có dòng cấu hình đặt lịch (booking-service chưa đọc): lần khởi động / chạy job sau sẽ nâng hạn");
             return 0;
         }
-        int dangCo = cauHinh.getSoNgayDatTruocToiDa();
-        if (dangCo >= canCo) {
-            return 0;
+        List<QuyTacNang> quyTac = new ArrayList<>();
+        LocalDate denNgay = properties.denNgay();
+        if (denNgay != null && denNgay.isAfter(homNay)) {
+            long soNgay = ChronoUnit.DAYS.between(homNay, denNgay) + 1;
+            quyTac.add(new QuyTacNang(TRUONG_SO_NGAY_DAT_TRUOC, (int) Math.min(SO_NGAY_DAT_TRUOC_TRAN, soNgay),
+                    cauHinh::getSoNgayDatTruocToiDa, cauHinh::setSoNgayDatTruocToiDa));
+            quyTac.add(new QuyTacNang(TRUONG_SO_NGAY_XEP_TRUOC, (int) Math.min(SO_NGAY_XEP_TRUOC_TRAN, soNgay),
+                    cauHinh::getSoNgayXepTruocToiDa, cauHinh::setSoNgayXepTruocToiDa));
         }
+        quyTac.add(new QuyTacNang(TRUONG_SO_GIO_MOI_TUAN, SO_GIO_MOI_TUAN_DE_THU,
+                cauHinh::getSoGioToiDaMoiTuan, cauHinh::setSoGioToiDaMoiTuan));
+        quyTac.add(new QuyTacNang(TRUONG_SO_LICH_MOI_HO_SO, SO_LICH_MOI_HO_SO_TRAN,
+                cauHinh::getSoLichHieuLucToiDaMoiHoSo, cauHinh::setSoLichHieuLucToiDaMoiHoSo));
+        quyTac.add(new QuyTacNang(TRUONG_SO_LICH_MOI_SO_DIEN_THOAI, SO_LICH_MOI_SO_DIEN_THOAI_TRAN,
+                cauHinh::getSoLichHieuLucToiDaMoiSoDienThoai, cauHinh::setSoLichHieuLucToiDaMoiSoDienThoai));
+
         QuanTriVien quanTri = entityManager.getReference(QuanTriVien.class, idAdmin);
-        LichSuCauHinh lichSu = new LichSuCauHinh();
-        lichSu.setTenTruong(TRUONG_SO_NGAY_DAT_TRUOC);
-        lichSu.setGiaTriCu(String.valueOf(dangCo));
-        lichSu.setGiaTriMoi(String.valueOf(canCo));
-        lichSu.setQuanTri(quanTri);
-        entityManager.persist(lichSu);
-        cauHinh.setSoNgayDatTruocToiDa(canCo);
-        cauHinh.setPhienBan(cauHinh.getPhienBan() + 1);
-        cauHinh.setNgaySua(LocalDateTime.now());
-        cauHinh.setQuanTriSua(quanTri);
-        log.info("Hạn đặt lịch trước: {} -> {} ngày, để đặt được tới {}", dangCo, canCo, denNgay);
-        return canCo;
+        int daNang = 0;
+        for (QuyTacNang q : quyTac) {
+            int dangCo = q.doc().getAsInt();
+            if (dangCo >= q.canCo()) {
+                continue;
+            }
+            LichSuCauHinh lichSu = new LichSuCauHinh();
+            lichSu.setTenTruong(q.tenTruong());
+            lichSu.setGiaTriCu(String.valueOf(dangCo));
+            lichSu.setGiaTriMoi(String.valueOf(q.canCo()));
+            lichSu.setQuanTri(quanTri);
+            entityManager.persist(lichSu);
+            q.ghi().accept(q.canCo());
+            log.info("{}: {} -> {}", q.tenTruong(), dangCo, q.canCo());
+            daNang++;
+        }
+        if (daNang > 0) {
+            cauHinh.setPhienBan(cauHinh.getPhienBan() + 1);
+            cauHinh.setNgaySua(LocalDateTime.now());
+            cauHinh.setQuanTriSua(quanTri);
+        }
+        return daNang;
+    }
+
+    /** 1 quy tắc cấu hình cần nâng tới {@code canCo}: tên trường ghi lịch sử, cách đọc và ghi giá trị. */
+    private record QuyTacNang(String tenTruong, int canCo, IntSupplier doc, IntConsumer ghi) {
     }
 
     private void chay(String sql, long moc, LocalDate homNay) {

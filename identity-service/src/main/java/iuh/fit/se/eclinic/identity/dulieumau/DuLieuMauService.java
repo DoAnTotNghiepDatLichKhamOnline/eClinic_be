@@ -58,7 +58,11 @@ public interface DuLieuMauService {
     /** Thêm các thuốc mẫu còn thiếu trong danh mục (so theo tên + hàm lượng). */
     int boSungThuoc();
 
-    /** Bổ sung ca làm việc + khung giờ còn thiếu của bác sĩ mẫu từ {@code tuNgay} tới {@link DuLieuMauProperties#denNgayXepCa}. */
+    /**
+     * Bổ sung ca làm việc + khung giờ còn thiếu của 12 bác sĩ mẫu (mẫu {@code NhomCa}, 1 buổi mỗi ngày) từ {@code tuNgay}
+     * tới {@link DuLieuMauProperties#denNgayXepCa}. Bật dữ liệu mẫu lớn thì trả 0: {@link DuLieuMauLonService} xếp cho mọi
+     * bác sĩ mẫu.
+     */
     int boSungLichLamViec(LocalDate tuNgay);
 
 }
