@@ -118,8 +118,9 @@ services:
       # Thêm khoảng 100 dòng mỗi bảng; chỉ có tác dụng khi SEED_DATA=true
       SEED_VOLUME: ${SEED_VOLUME:-true}
       SEED_PASSWORD: ${SEED_PASSWORD:-Demo@123}
-      # Ca mẫu có tới ít nhất ngày này (yyyy-MM-dd), ca sắp tới đặt sẵn 1 nửa; để trống = chỉ 14 ngày tới
-      SEED_SHIFTS_UNTIL: ${SEED_SHIFTS_UNTIL-2027-01-31}
+      # Ca mẫu có tới ít nhất ngày này (yyyy-MM-dd): mỗi bác sĩ mẫu cả ca sáng lẫn ca chiều mỗi ngày, ca sắp tới đặt
+      # sẵn 1 nửa; để trống = chỉ 14 ngày tới
+      SEED_SHIFTS_UNTIL: ${SEED_SHIFTS_UNTIL-2027-03-31}
       # Email kích hoạt / đặt lại mật khẩu; console chỉ ghi liên kết ra log
       MAIL_MODE: ${MAIL_MODE:-console}
       # Mật khẩu ban đầu của bác sĩ do quản trị viên tạo (phải đổi ở lần đăng nhập đầu)
@@ -186,7 +187,8 @@ services:
       BOOKING_MAX_DAYS: ${BOOKING_MAX_DAYS:-30}
       BOOKING_MAX_ACTIVE_PER_PATIENT: ${BOOKING_MAX_ACTIVE_PER_PATIENT:-3}
       BOOKING_MAX_ACTIVE_PER_PHONE: ${BOOKING_MAX_ACTIVE_PER_PHONE:-5}
-      BOOKING_IP_LIMIT: ${BOOKING_IP_LIMIT:-20}
+      # Số lần đặt lịch mỗi IP trong BOOKING_IP_WINDOW: 200 để demo / thử (mặc định trong code là 20)
+      BOOKING_IP_LIMIT: ${BOOKING_IP_LIMIT:-200}
       BOOKING_IP_WINDOW: ${BOOKING_IP_WINDOW:-10m}
       BOOKING_CHANGE_LEAD: ${BOOKING_CHANGE_LEAD:-2h}
       BOOKING_MAX_RESCHEDULES: ${BOOKING_MAX_RESCHEDULES:-2}
