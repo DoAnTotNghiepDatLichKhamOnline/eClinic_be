@@ -32,6 +32,12 @@ public final class DuLieuMauLon {
     public static final List<Integer> PHONG_DU_PHONG = List.of(301, 302, 303, 304);
     public static final int PHONG_NGUNG_HOAT_DONG = 304;
 
+    /**
+     * Phòng thứ 5 của Nội tổng quát ({@code DuLieuMau.CHUYEN_KHOA.get(0)}): chuyên khoa này có 5 bác sĩ mẫu nhưng chỉ 4
+     * phòng, nên thiếu 1 phòng khi mọi bác sĩ làm cả 2 buổi mỗi ngày.
+     */
+    public static final int PHONG_BO_SUNG = 305;
+
     private DuLieuMauLon() {
     }
 
@@ -94,7 +100,10 @@ public final class DuLieuMauLon {
         return DayOfWeek.of(so % 6 + 1);
     }
 
-    /** Mỗi bác sĩ 2 ca 1 tuần, cách nhau 3 ngày, cùng 1 buổi. Null nếu nghỉ. */
+    /**
+     * Mỗi bác sĩ 2 ca 1 tuần, cách nhau 3 ngày, cùng 1 buổi. Null nếu nghỉ. Giờ chỉ dùng cho ca đã qua (lịch sử khám);
+     * ca sắp tới có cả 2 buổi mỗi ngày.
+     */
     public static Buoi buoi(int so, DayOfWeek thu) {
         if (thu != thuDauTuan(so) && thu != DayOfWeek.of((so + 3) % 6 + 1)) {
             return null;
@@ -353,23 +362,38 @@ public final class DuLieuMauLon {
             "Phòng khám sạch sẽ, chờ không lâu.", "Bác sĩ tận tình, nhẹ nhàng.", "Đúng giờ hẹn, thủ tục nhanh.",
             "Tư vấn rõ ràng, sẽ quay lại tái khám.");
 
-    /** Nhận xét mẫu theo số sao (3 câu mỗi mức); 1-2 sao là phàn nàn để thử lọc / theo dõi đánh giá thấp. */
+    /** Nhận xét mẫu theo số sao (6 câu mỗi mức); 1-2 sao là phàn nàn cụ thể để thử lọc / theo dõi đánh giá thấp. */
     public static final Map<Integer, List<String>> NHAN_XET_THEO_SAO = Map.of(
             1, List.of("Chờ gần 2 tiếng dù đã đặt lịch trước, không ai báo trễ.",
                     "Bác sĩ khám rất vội, chưa nghe hết triệu chứng đã kê đơn.",
-                    "Quầy tiếp đón thái độ khó chịu, hỏi gì cũng trả lời qua loa."),
+                    "Quầy tiếp đón thái độ khó chịu, hỏi gì cũng trả lời qua loa.",
+                    "Hẹn 8 giờ mà 9 giờ 30 mới được gọi vào khám.",
+                    "Bác sĩ vừa khám vừa nghe điện thoại, không tập trung.",
+                    "Kê đơn xong không dặn tái khám, hỏi lại thì bị gắt."),
             2, List.of("Bác sĩ không giải thích cách dùng thuốc, về nhà phải gọi hỏi lại.",
                     "Phải chờ lâu hơn 1 tiếng so với giờ hẹn.",
-                    "Khám nhanh quá, chưa kịp hỏi kết quả xét nghiệm."),
+                    "Khám nhanh quá, chưa kịp hỏi kết quả xét nghiệm.",
+                    "Phòng chờ nóng, không đủ ghế, chờ gần 1 tiếng.",
+                    "Bác sĩ hỏi bệnh sơ sài, đơn thuốc ghi khó đọc.",
+                    "Hẹn trả kết quả trong ngày nhưng hôm sau mới có."),
             3, List.of("Khám ổn nhưng thời gian chờ hơi lâu.",
                     "Bác sĩ chuyên môn tốt nhưng giải thích hơi ngắn.",
-                    "Thủ tục bình thường, phòng chờ khá đông."),
+                    "Thủ tục bình thường, phòng chờ khá đông.",
+                    "Bác sĩ khám được, nhưng chờ lấy thuốc khá lâu.",
+                    "Tư vấn đủ ý nhưng hơi vội vì đông bệnh nhân.",
+                    "Điều trị có đỡ, chỉ mong thủ tục nhanh hơn."),
             4, List.of("Bác sĩ tận tình, chỉ có bãi giữ xe hơi chật.",
                     "Khám kỹ, tư vấn rõ, chờ khoảng 20 phút.",
-                    "Nhân viên hướng dẫn nhiệt tình, sẽ quay lại tái khám."),
+                    "Nhân viên hướng dẫn nhiệt tình, sẽ quay lại tái khám.",
+                    "Bác sĩ nhẹ nhàng, giải thích rõ, chỉ chờ hơi lâu một chút.",
+                    "Khám kỹ và dặn dò cẩn thận, phòng khám sạch.",
+                    "Đặt lịch online tiện, đến là được khám gần đúng giờ."),
             5, List.of("Bác sĩ rất tận tâm, giải thích kỹ từng loại thuốc.",
                     "Đúng giờ hẹn, khám nhanh mà vẫn chu đáo.",
-                    "Phòng khám sạch sẽ, bác sĩ nhẹ nhàng với trẻ nhỏ."));
+                    "Phòng khám sạch sẽ, bác sĩ nhẹ nhàng với trẻ nhỏ.",
+                    "Bác sĩ lắng nghe kỹ, dặn dò chi tiết, rất yên tâm.",
+                    "Uống thuốc theo đơn đã đỡ hẳn, cảm ơn bác sĩ.",
+                    "Mọi khâu nhanh gọn, nhân viên thân thiện, sẽ giới thiệu người quen."));
 
     public static final List<String> CAU_HOI_CHAT = List.of("Tôi đau đầu nên khám khoa nào?",
             "Phòng khám làm việc mấy giờ?", "Trẻ sốt 39 độ có cần đi khám ngay không?", "Đặt lịch khám thế nào?",

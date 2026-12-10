@@ -4,13 +4,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+import iuh.fit.se.eclinic.common.enums.GioiTinh;
 import iuh.fit.se.eclinic.common.util.DanhMucIcd10;
 
 /**
  * Nội dung lịch sử khám mẫu (DOANTOTNGH-28): mỗi bệnh nhân mẫu có 1 bệnh mạn tính (tái khám đều với cùng bác sĩ) và 1
  * đợt bệnh cấp tính (khám lần đầu rồi tái khám sau 7 ngày). Thuốc lấy theo tên + hàm lượng trong danh mục mẫu
- * ({@link DuLieuMau#THUOC}, {@link DuLieuMauLon#THUOC}); mã ICD có trong {@code danh-muc/icd10.tsv}. Chỉ bệnh của người
- * lớn, không theo giới tính, vì bệnh nhân mẫu đều là người lớn, nam nữ xen kẽ.
+ * ({@link DuLieuMau#THUOC}, {@link DuLieuMauLon#THUOC}, {@link ThuocKhongBaoHiemMau#DANH_SACH}); mã ICD có trong
+ * {@code danh-muc/icd10.tsv}. Chỉ bệnh của người lớn, vì bệnh nhân mẫu đều là người lớn, nam nữ xen kẽ; {@link #MAN_TINH} và {@link #CAP_TINH} không theo giới tính,
+ * {@link #THEO_CHUYEN_KHOA} có 2 chuyên khoa riêng 1 giới ({@link #gioiTinhRieng}).
  */
 final class BenhSuMau {
 
@@ -114,13 +116,16 @@ final class BenhSuMau {
                     "Mảng da đỏ, khô, bong vảy hai khuỷu", "Mảng da nhạt màu, bớt ngứa",
                     "Dưỡng ẩm ngày 2 lần, tránh xà phòng mạnh, không gãi", 28, 118, 116, 36.6,
                     List.of(vien("Cetirizin", "10mg", 1, "Uống buổi tối"),
-                            vienNgan("Prednisolon", "5mg", 1, 5, "Uống sau ăn sáng, 5 ngày"))),
+                            vienNgan("Prednisolon", "5mg", 1, 5, "Uống sau ăn sáng, 5 ngày"),
+                            new ThuocKe("Urea", "10%", 1, "lần", 2, null, 1, "Bôi lớp mỏng lên vùng da khô sau tắm"))),
             new ChuoiBenh("Dị ứng - Miễn dịch", "J30.4", "Viêm mũi dị ứng",
                     "Hắt hơi, chảy mũi, ngứa mũi buổi sáng", "Tái khám viêm mũi dị ứng",
                     "Niêm mạc mũi nhợt, phù nề", "Bớt hắt hơi, niêm mạc mũi hồng",
                     "Đeo khẩu trang, giữ nhà sạch bụi, rửa mũi nước muối", 30, 120, 118, 36.7,
                     List.of(vien("Fexofenadin", "180mg", 1, "Uống buổi sáng"),
-                            vien("Montelukast", "10mg", 1, "Uống buổi tối"))),
+                            vien("Montelukast", "10mg", 1, "Uống buổi tối"),
+                            new ThuocKe("Xịt mũi nước biển", "0,9%", 2, "nhát", 2, null, 1,
+                                    "Xịt mỗi bên mũi sáng và tối"))),
             new ChuoiBenh("Thần kinh", "G43.9", "Đau nửa đầu (migraine)",
                     "Đau nửa đầu từng cơn kèm buồn nôn", "Tái khám đau nửa đầu, mang nhật ký cơn đau",
                     "Khám thần kinh bình thường", "Cơn đau thưa hơn, ngắn hơn",
@@ -140,7 +145,9 @@ final class BenhSuMau {
                     "Họng đỏ, amidan sưng", "Hết sốt, họng bớt đỏ",
                     "Súc họng nước muối, uống nhiều nước ấm", 7, 118, 116, 38.4,
                     List.of(vienNgan("Amoxicillin", "500mg", 2, 7, "Uống sau ăn, đủ 7 ngày"),
-                            vienNgan("Paracetamol", "500mg", 3, 3, "Uống khi sốt trên 38,5 độ"))),
+                            vienNgan("Paracetamol", "500mg", 3, 3, "Uống khi sốt trên 38,5 độ"),
+                            theoLuong("Men vi sinh Bacillus clausii", "2 tỷ bào tử/5ml", "ống", 2, 7, 14,
+                                    "Uống cách kháng sinh ít nhất 2 giờ"))),
             new ChuoiBenh("Hô hấp", "J20.9", "Viêm phế quản cấp",
                     "Ho có đờm, sốt nhẹ 3 ngày", "Tái khám viêm phế quản",
                     "Phổi ran ngáy rải rác", "Bớt ho, phổi không ran",
@@ -184,7 +191,171 @@ final class BenhSuMau {
                     List.of(vienNgan("Ibuprofen", "400mg", 2, 5, "Uống sau ăn khi đau"),
                             vienNgan("Paracetamol", "500mg", 2, 5, "Uống khi đau, cách nhau ít nhất 6 giờ"))));
 
+    private static ThuocKe theoLuong(String ten, String hamLuong, String donVi, int soLanMoiNgay, int soNgay,
+            int soLuong, String ghiChu) {
+        return new ThuocKe(ten, hamLuong, 1, donVi, soLanMoiNgay, soNgay, soLuong, ghiChu);
+    }
+
+    /**
+     * 1 lần khám (lần đầu) cho mỗi chuyên khoa chưa có bệnh ở {@link #MAN_TINH} / {@link #CAP_TINH} (DOANTOTNGH-42 p4:
+     * mỗi bác sĩ mẫu có lượt khám đúng chuyên khoa để được đánh giá). Bệnh nhân mẫu đều là người lớn 22–76 tuổi, nên Nhi
+     * khoa và Sơ sinh là buổi tư vấn cho phụ huynh. Sản phụ khoa chỉ cho nữ, Nam khoa chỉ cho nam
+     * ({@link #gioiTinhRieng}).
+     */
+    static final List<ChuoiBenh> THEO_CHUYEN_KHOA = List.of(
+            new ChuoiBenh("Nhi khoa", "Z00.1", "Tư vấn chăm sóc sức khoẻ và lịch tiêm chủng cho trẻ",
+                    "Tư vấn lịch tiêm chủng và chăm sóc con nhỏ", "Tư vấn lại chăm sóc trẻ",
+                    "Phụ huynh đến tư vấn; trẻ phát triển bình thường theo sổ theo dõi, đã tiêm đủ mũi theo tuổi",
+                    "Trẻ khoẻ, ăn ngủ tốt, tăng cân đều",
+                    "Tiêm chủng đúng lịch; trẻ sốt trên 38,5 độ dùng hạ sốt theo cân nặng, sốt quá 2 ngày đưa trẻ đi khám",
+                    30, 118, 116, 36.6,
+                    List.of(theoLuong("Hapacol 250", "250mg", "gói", 3, 3, 6,
+                                    "Pha cho trẻ uống khi sốt trên 38,5 độ, cách nhau ít nhất 6 giờ"),
+                            theoLuong("Oresol", "4,22g", "gói", 2, 3, 6,
+                                    "Pha 1 gói với 200 ml nước cho trẻ uống khi tiêu chảy"))),
+            new ChuoiBenh("Sản phụ khoa", "N76.0", "Viêm âm đạo cấp",
+                    "Ngứa rát vùng kín, ra khí hư bất thường", "Tái khám viêm âm đạo",
+                    "Niêm mạc âm đạo đỏ, khí hư nhiều, không đau hạ vị", "Hết ngứa, khí hư bình thường",
+                    "Vệ sinh vùng kín đúng cách, mặc đồ lót thoáng, không thụt rửa sâu", 14, 116, 116, 36.8,
+                    List.of(vienNgan("Metronidazol", "500mg", 2, 7, "Uống sau ăn, đủ 7 ngày, không uống rượu bia"),
+                            vienNgan("Fluconazol", "150mg", 1, 1, "Uống 1 liều duy nhất"))),
+            new ChuoiBenh("Răng Hàm Mặt", "K05.1", "Viêm lợi mạn tính",
+                    "Chảy máu chân răng khi chải răng, hôi miệng", "Tái khám viêm lợi",
+                    "Lợi viền đỏ, nề, chảy máu khi thăm khám, nhiều cao răng", "Lợi hồng, hết chảy máu sau lấy cao răng",
+                    "Chải răng 2 lần mỗi ngày bằng bàn chải lông mềm, dùng chỉ nha khoa, lấy cao răng 6 tháng 1 lần",
+                    14, 120, 118, 36.7,
+                    List.of(vienNgan("Metronidazol", "250mg", 2, 5, "Uống sau ăn"),
+                            vienNgan("Paracetamol", "500mg", 2, 3, "Uống khi đau, cách nhau ít nhất 6 giờ"))),
+            new ChuoiBenh("Ung bướu", "R59.0", "Hạch to khu trú vùng cổ, theo dõi",
+                    "Sờ thấy hạch vùng cổ 2 tuần", "Tái khám hạch vùng cổ, mang kết quả siêu âm",
+                    "Hạch dưới hàm phải 1 cm, mềm, di động, không đau", "Hạch nhỏ lại, siêu âm hạch tính chất viêm",
+                    "Theo dõi kích thước hạch; hạch to nhanh, cứng hoặc kèm sụt cân, sốt về đêm thì khám lại ngay",
+                    21, 122, 120, 37.2,
+                    List.of(vienNgan("Amoxicillin", "500mg", 2, 7, "Uống sau ăn, đủ 7 ngày"),
+                            vienNgan("Paracetamol", "500mg", 2, 3, "Uống khi đau, sốt"))),
+            new ChuoiBenh("Huyết học", "D50.9", "Thiếu máu thiếu sắt",
+                    "Mệt mỏi, da xanh, chóng mặt khi đứng dậy", "Tái khám thiếu máu, mang kết quả công thức máu",
+                    "Da niêm nhợt, tim nhịp nhanh nhẹ, không gan lách to", "Da hồng hơn, bớt mệt",
+                    "Ăn nhiều thịt đỏ, gan, rau lá xanh; uống vitamin C cùng bữa ăn để hấp thu sắt; không uống trà ngay"
+                            + " sau ăn",
+                    30, 108, 114, 36.6,
+                    List.of(vienNgan("Sắt fumarat + Acid folic", "162mg + 0,75mg", 1, 30,
+                                    "Uống trước ăn sáng 1 giờ, cùng viên vitamin C"),
+                            vienNgan("Vitamin C", "500mg", 1, 30, "Uống sau ăn trưa"))),
+            new ChuoiBenh("Truyền nhiễm", "A90", "Sốt Dengue",
+                    "Sốt cao 3 ngày, đau nhức người, đau sau hốc mắt", "Tái khám sốt xuất huyết, mang kết quả xét nghiệm",
+                    "Sốt 39 độ, chấm xuất huyết rải rác ở cẳng tay, gan không to, chưa có dấu hiệu cảnh báo",
+                    "Hết sốt, tiểu cầu hồi phục",
+                    "Uống nhiều nước, bù dịch bằng oresol; không dùng aspirin, ibuprofen; đau bụng, nôn nhiều, chảy máu"
+                            + " thì vào viện ngay",
+                    7, 112, 116, 39.0,
+                    List.of(vienNgan("Paracetamol", "500mg", 3, 3, "Uống khi sốt trên 38,5 độ, cách nhau ít nhất 6 giờ"),
+                            theoLuong("Oresol", "4,22g", "gói", 3, 3, 9, "Pha 1 gói với 200 ml nước, uống trong ngày"))),
+            new ChuoiBenh("Tâm thần", "F41.1", "Rối loạn lo âu lan toả",
+                    "Lo lắng kéo dài, hồi hộp, khó ngủ", "Tái khám rối loạn lo âu",
+                    "Tỉnh táo, lo âu mức độ vừa, mạch 96 lần/phút, không có ý tưởng tự hại",
+                    "Bớt hồi hộp, ngủ được 6 giờ mỗi đêm",
+                    "Tập thở chậm, đi bộ mỗi ngày, hạn chế cà phê; hẹn buổi tư vấn tâm lý", 28, 132, 122, 36.6,
+                    List.of(vien("Bisoprolol", "2,5mg", 1, "Uống buổi sáng"))),
+            new ChuoiBenh("Y học cổ truyền", "M54.2", "Đau vùng cổ gáy",
+                    "Đau mỏi vai gáy, khó quay cổ", "Tái khám đau vai gáy, đánh giá sau châm cứu",
+                    "Co cứng cơ thang hai bên, ấn đau huyệt phong trì, kiên tỉnh", "Cổ xoay dễ hơn, bớt co cứng",
+                    "Châm cứu, xoa bóp bấm huyệt 10 buổi; chườm ấm; tránh cúi nhìn màn hình lâu", 14, 126, 122, 36.6,
+                    List.of(vienNgan("Paracetamol", "500mg", 2, 7, "Uống khi đau, cách nhau ít nhất 6 giờ"),
+                            vienNgan("Diclofenac", "50mg", 2, 5, "Uống sau ăn no"))),
+            new ChuoiBenh("Phục hồi chức năng", "M75.0", "Viêm quanh khớp vai thể đông cứng",
+                    "Đau và khó giơ tay bên phải", "Tái khám, đánh giá tầm vận động khớp vai",
+                    "Hạn chế dạng và xoay ngoài khớp vai phải, đau khi vận động",
+                    "Tầm vận động vai cải thiện, bớt đau",
+                    "Tập con lắc và leo tường mỗi ngày 3 lần, chườm ấm trước khi tập", 21, 128, 124, 36.6,
+                    List.of(vienNgan("Celecoxib", "200mg", 1, 14, "Uống sau ăn"),
+                            vienNgan("Paracetamol", "500mg", 2, 7, "Uống khi đau"))),
+            new ChuoiBenh("Dinh dưỡng", "E66.9", "Béo phì",
+                    "Tăng cân nhanh, muốn tư vấn giảm cân", "Tái khám dinh dưỡng, theo dõi cân nặng",
+                    "BMI 31, vòng bụng 98 cm, huyết áp bình thường cao", "Giảm 2,5 kg, vòng bụng giảm",
+                    "Giảm 500 kcal mỗi ngày, bỏ đồ uống có đường, tập 150 phút mỗi tuần, ghi nhật ký ăn uống",
+                    30, 134, 128, 36.6,
+                    List.of(vien("Vitamin D3", "1000IU", 1, "Uống sau ăn trưa"))),
+            new ChuoiBenh("Chấn thương chỉnh hình", "S93.4", "Bong gân cổ chân",
+                    "Lật cổ chân khi xuống cầu thang, sưng đau", "Tái khám bong gân cổ chân",
+                    "Sưng nề mắt cá ngoài, ấn đau dây chằng sên mác trước, không biến dạng",
+                    "Hết sưng, đi lại bình thường",
+                    "Nghỉ ngơi, chườm lạnh, băng ép, kê cao chân 48 giờ đầu; đeo nẹp cổ chân 2 tuần", 14, 124, 120,
+                    36.7,
+                    List.of(vienNgan("Diclofenac", "50mg", 2, 5, "Uống sau ăn no"),
+                            vienNgan("Paracetamol", "500mg", 2, 5, "Uống khi đau"))),
+            new ChuoiBenh("Ngoại tổng quát", "L02.9", "Áp xe da cẳng tay",
+                    "Khối sưng nóng đỏ đau ở cẳng tay 4 ngày", "Tái khám, thay băng vết rạch áp xe",
+                    "Ổ áp xe 2 cm cẳng tay trái, đã rạch tháo mủ, đặt gạc", "Vết rạch khô, lên mô hạt tốt",
+                    "Thay băng hằng ngày, giữ vết thương khô sạch", 7, 124, 120, 37.9,
+                    List.of(vienNgan("Cefuroxim", "500mg", 2, 7, "Uống sau ăn, đủ 7 ngày"),
+                            theoLuong("Povidon iod", "10%", "lần", 1, 7, 1, "Sát khuẩn vết thương khi thay băng"))),
+            new ChuoiBenh("Ngoại thần kinh", "M51.2", "Thoát vị đĩa đệm cột sống thắt lưng",
+                    "Đau lưng lan xuống chân trái, tê bì", "Tái khám thoát vị đĩa đệm, mang phim MRI",
+                    "Lasègue trái 45 độ, giảm cảm giác mặt ngoài cẳng chân trái, sức cơ bình thường",
+                    "Bớt đau lan, Lasègue âm tính",
+                    "Tránh mang vác nặng, không cúi gập người đột ngột; tập cơ lưng theo hướng dẫn", 21, 130, 124,
+                    36.6,
+                    List.of(vienNgan("Naproxen", "500mg", 2, 10, "Uống sau ăn"),
+                            vienNgan("Paracetamol", "500mg", 2, 7, "Uống khi đau"))),
+            new ChuoiBenh("Lão khoa", "E55.9", "Thiếu vitamin D",
+                    "Mệt mỏi, đau nhức xương, hay vấp ngã", "Tái khám, kiểm tra lại vitamin D máu",
+                    "Sức cơ hai chân giảm nhẹ, dáng đi chậm, không có dấu thần kinh khu trú",
+                    "Đi lại vững hơn, bớt đau nhức",
+                    "Tắm nắng sáng 15 phút, ăn đủ sữa và cá; lắp tay vịn phòng tắm, dọn lối đi để phòng té ngã", 30,
+                    138, 130, 36.5,
+                    List.of(vien("Vitamin D3", "2000IU", 1, "Uống sau ăn trưa"),
+                            vienNgan("Paracetamol", "500mg", 2, 7, "Uống khi đau nhức"))),
+            new ChuoiBenh("Nam khoa", "R30.0", "Tiểu khó, theo dõi viêm tuyến tiền liệt",
+                    "Tiểu khó, tiểu buốt, đau tức tầng sinh môn", "Tái khám tiểu khó, mang kết quả nước tiểu",
+                    "Tuyến tiền liệt hơi to, ấn đau; tinh hoàn bình thường", "Hết tiểu buốt, tiểu dễ hơn",
+                    "Uống đủ nước, tránh rượu bia, đồ cay; không ngồi lâu, không nhịn tiểu", 14, 128, 124, 37.6,
+                    List.of(vienNgan("Ciprofloxacin", "500mg", 2, 14, "Uống sau ăn, đủ 14 ngày"),
+                            vienNgan("Ibuprofen", "400mg", 2, 5, "Uống sau ăn khi đau"))),
+            new ChuoiBenh("Sơ sinh", "Z71.3", "Tư vấn nuôi con bằng sữa mẹ và chăm sóc trẻ sơ sinh",
+                    "Tư vấn cho con bú và chăm sóc bé mới sinh", "Tư vấn lại chăm sóc trẻ sơ sinh",
+                    "Phụ huynh đến tư vấn; bé bú mẹ hoàn toàn, tăng cân đều theo sổ theo dõi",
+                    "Bé tăng cân tốt, đã hết vàng da",
+                    "Cho bú theo nhu cầu, bú mẹ hoàn toàn 6 tháng đầu; bé vàng da lan xuống chân, bú kém hoặc sốt thì"
+                            + " đưa đi khám ngay",
+                    30, 116, 116, 36.6,
+                    List.of(vien("Vitamin D3", "400IU", 1, "Cho bé uống 1 lần mỗi ngày"))),
+            new ChuoiBenh("Phẫu thuật tạo hình", "T14.0", "Vết thương nông phần mềm, tư vấn phòng sẹo",
+                    "Trầy da cẳng tay sau tai nạn, lo để lại sẹo", "Tái khám vết thương, tư vấn chăm sóc sẹo",
+                    "Vết trầy xước 5 cm mặt ngoài cẳng tay, nông, sạch, không nhiễm trùng",
+                    "Vết thương lành, sẹo phẳng, hơi hồng",
+                    "Giữ vết thương sạch, tránh nắng trực tiếp 3 tháng, không cạy vảy; xoa bóp sẹo khi đã lành", 14,
+                    120, 118, 36.7,
+                    List.of(theoLuong("Povidon iod", "10%", "lần", 2, 7, 1, "Sát khuẩn vết thương 2 lần mỗi ngày"),
+                            vienNgan("Cetirizin", "10mg", 1, 7, "Uống buổi tối khi ngứa"),
+                            theoLuong("Gel trị sẹo", "10% + 50IU/g + 1%", "lần", 2, 30, 1,
+                                    "Thoa khi vết thương đã lành hẳn, 2 lần mỗi ngày, xoa nhẹ"))),
+            new ChuoiBenh("Y học thể thao", "M77.1", "Viêm lồi cầu ngoài xương cánh tay (khuỷu tay tennis)",
+                    "Đau mặt ngoài khuỷu tay khi chơi tennis, cầm nắm", "Tái khám đau khuỷu tay",
+                    "Ấn đau lồi cầu ngoài khuỷu phải, nghiệm pháp Cozen dương tính",
+                    "Bớt đau khi cầm nắm, nghiệm pháp Cozen âm tính",
+                    "Tạm nghỉ chơi tennis 3 tuần, chườm lạnh sau tập, đeo đai khuỷu khi tập lại", 21, 122, 120, 36.6,
+                    List.of(vienNgan("Naproxen", "500mg", 2, 10, "Uống sau ăn"))));
+
     private BenhSuMau() {
+    }
+
+    /** Mọi bệnh ({@link #MAN_TINH}, {@link #CAP_TINH}, {@link #THEO_CHUYEN_KHOA}) của chuyên khoa {@code ten}. */
+    static List<ChuoiBenh> choChuyenKhoa(String ten) {
+        List<ChuoiBenh> ketQua = new ArrayList<>();
+        for (List<ChuoiBenh> nhom : List.of(MAN_TINH, CAP_TINH, THEO_CHUYEN_KHOA)) {
+            nhom.stream().filter(benh -> benh.chuyenKhoa().equals(ten)).forEach(ketQua::add);
+        }
+        return ketQua;
+    }
+
+    /** Giới tính duy nhất được khám ở chuyên khoa này: nữ cho Sản phụ khoa, nam cho Nam khoa; còn lại null. */
+    static GioiTinh gioiTinhRieng(String chuyenKhoa) {
+        return switch (chuyenKhoa) {
+            case "Sản phụ khoa" -> GioiTinh.NU;
+            case "Nam khoa" -> GioiTinh.NAM;
+            default -> null;
+        };
     }
 
     /** Bệnh mạn tính của bệnh nhân số {@code so}: bước 5 (nguyên tố cùng nhau với 13) để bệnh nhân liền nhau khác bệnh. */
@@ -202,7 +373,7 @@ final class BenhSuMau {
      */
     static List<String> kiemTra(Set<String> tenChuyenKhoa, Set<String> thuocDaCo) {
         List<String> loi = new ArrayList<>();
-        for (List<ChuoiBenh> nhom : List.of(MAN_TINH, CAP_TINH)) {
+        for (List<ChuoiBenh> nhom : List.of(MAN_TINH, CAP_TINH, THEO_CHUYEN_KHOA)) {
             for (ChuoiBenh benh : nhom) {
                 if (!tenChuyenKhoa.contains(benh.chuyenKhoa())) {
                     loi.add("chuyên khoa " + benh.chuyenKhoa());

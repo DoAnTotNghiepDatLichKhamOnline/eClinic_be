@@ -431,12 +431,7 @@ public class DuLieuMauServiceImpl implements DuLieuMauService {
             // Cùng cách chuẩn hoá với medical-service: khoá UNIQUE là tên + hàm lượng
             String tenChuanHoa = chuanHoaThuoc(mau.ten());
             String hamLuongChuanHoa = chuanHoaThuoc(mau.hamLuong());
-            boolean daCo = entityManager.createQuery("""
-                    select count(t) from Thuoc t where t.tenChuanHoa = :ten and t.hamLuongChuanHoa = :hamLuong
-                    """, Long.class)
-                    .setParameter("ten", tenChuanHoa).setParameter("hamLuong", hamLuongChuanHoa)
-                    .getSingleResult() > 0;
-            if (daCo) {
+            if (daCoThuoc(tenChuanHoa, hamLuongChuanHoa)) {
                 continue;
             }
             DuLieuMauTiengAnh.ThuocEn en = DuLieuMauTiengAnh.THUOC.get(mau.ten());
@@ -460,7 +455,43 @@ public class DuLieuMauServiceImpl implements DuLieuMauService {
             entityManager.persist(thuoc);
             soThuoc++;
         }
+        // Thuốc ngoài BHYT (DOANTOTNGH-42 p5): bản tiếng Anh nằm ngay trong từng dòng
+        for (ThuocKhongBaoHiemMau.Mau mau : ThuocKhongBaoHiemMau.DANH_SACH) {
+            String tenChuanHoa = chuanHoaThuoc(mau.ten());
+            String hamLuongChuanHoa = chuanHoaThuoc(mau.hamLuong());
+            if (daCoThuoc(tenChuanHoa, hamLuongChuanHoa)) {
+                continue;
+            }
+            Thuoc thuoc = new Thuoc();
+            thuoc.setTenThuoc(mau.ten());
+            thuoc.setTenChuanHoa(tenChuanHoa);
+            thuoc.setHoatChat(mau.hoatChat());
+            thuoc.setHamLuong(mau.hamLuong());
+            thuoc.setHamLuongChuanHoa(hamLuongChuanHoa);
+            thuoc.setDangBaoChe(mau.dangBaoChe());
+            thuoc.setDangBaoCheEn(mau.dangBaoCheEn());
+            thuoc.setDuongDung(mau.duongDung());
+            thuoc.setDonVi(mau.donVi());
+            thuoc.setDonViEn(mau.donViEn());
+            thuoc.setMoTa(mau.moTa());
+            thuoc.setMoTaEn(mau.moTaEn());
+            thuoc.setCoBaoHiem(false);
+            thuoc.setDonGia(BigDecimal.valueOf(mau.donGia()));
+            thuoc.setDaXacMinh(true);
+            thuoc.setTrangThai(TrangThaiThuoc.DANG_DUNG);
+            entityManager.persist(thuoc);
+            soThuoc++;
+        }
         return soThuoc;
+    }
+
+    /** Đã có thuốc trùng khoá UNIQUE tên + hàm lượng (đã chuẩn hoá) chưa. */
+    private boolean daCoThuoc(String tenChuanHoa, String hamLuongChuanHoa) {
+        return entityManager.createQuery("""
+                select count(t) from Thuoc t where t.tenChuanHoa = :ten and t.hamLuongChuanHoa = :hamLuong
+                """, Long.class)
+                .setParameter("ten", tenChuanHoa).setParameter("hamLuong", hamLuongChuanHoa)
+                .getSingleResult() > 0;
     }
 
     private static String chuanHoaThuoc(String chuoi) {
@@ -612,6 +643,11 @@ public class DuLieuMauServiceImpl implements DuLieuMauService {
     @Override
     @Transactional
     public int boSungLichLamViec(LocalDate tuNgay) {
+        // Có dữ liệu mẫu lớn: DuLieuMauLonService xếp cả 2 buổi mỗi ngày cho mọi bác sĩ mẫu (1..100, gồm cả 12 bác sĩ
+        // này). Xếp ở đây trước sẽ đặt bác sĩ PHU vào phòng dùng chung mỗi ngày và chặn mất buổi còn lại.
+        if (properties.lon()) {
+            return 0;
+        }
         QuanTriVien adminTao = entityManager.createQuery("select q from QuanTriVien q order by q.id", QuanTriVien.class)
                 .setMaxResults(1).getResultStream().findFirst().orElse(null);
         if (adminTao == null) {
