@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -19,6 +20,7 @@ import org.springframework.util.StringUtils;
 import iuh.fit.se.eclinic.common.config.BenhAnProperties;
 import iuh.fit.se.eclinic.common.entity.booking.LichHen;
 import iuh.fit.se.eclinic.common.entity.catalog.BacSi;
+import iuh.fit.se.eclinic.common.entity.medical.BanNhapKham;
 import iuh.fit.se.eclinic.common.entity.medical.ChiTietDonThuoc;
 import iuh.fit.se.eclinic.common.entity.medical.HoSoBenhAn;
 import iuh.fit.se.eclinic.common.entity.medical.Icd10;
@@ -31,12 +33,15 @@ import iuh.fit.se.eclinic.common.exception.MaLoi;
 import iuh.fit.se.eclinic.common.util.DinhDanhKhiKham;
 import iuh.fit.se.eclinic.common.util.MaLuotKham;
 import iuh.fit.se.eclinic.common.util.TokenNgauNhien;
+import iuh.fit.se.eclinic.medical.dto.request.BanNhapKhamRequest;
 import iuh.fit.se.eclinic.medical.dto.request.BenhAnRequest;
 import iuh.fit.se.eclinic.medical.dto.request.DonThuocRequest;
 import iuh.fit.se.eclinic.medical.dto.request.SinhHieuRequest;
+import iuh.fit.se.eclinic.medical.dto.response.BanNhapKhamResponse;
 import iuh.fit.se.eclinic.medical.dto.response.BenhAnResponse;
 import iuh.fit.se.eclinic.medical.dto.response.NoiDungBenhAn;
 import iuh.fit.se.eclinic.medical.mapper.BenhAnMapper;
+import iuh.fit.se.eclinic.medical.repository.BanNhapKhamRepository;
 import iuh.fit.se.eclinic.medical.repository.HoSoBenhAnRepository;
 import iuh.fit.se.eclinic.medical.repository.LichHenKhamRepository;
 import iuh.fit.se.eclinic.medical.service.BacSiDangNhapService;
@@ -46,6 +51,8 @@ import iuh.fit.se.eclinic.medical.service.LichSuSuaBenhAnService;
 import iuh.fit.se.eclinic.medical.service.ThuocService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @Slf4j
 @Service
@@ -59,6 +66,8 @@ public class KhamBenhServiceImpl implements KhamBenhService {
     /** Trẻ dưới số tháng tuổi này có kê thuốc thì phải ghi cân nặng (TT 26/2025). */
     private static final int SO_THANG_TUOI_PHAI_CO_CAN_NANG = 72;
     private static final SinhHieuRequest SINH_HIEU_TRONG = new SinhHieuRequest(null, null, null, null, null, null, null);
+    /** Số ký tự tối đa của JSON bản nháp (cột MEDIUMTEXT; TEXT 64 KB không đủ cho tiếng Việt utf8mb4). */
+    private static final int DO_DAI_BAN_NHAP_TOI_DA = 200_000;
 
     private final BacSiDangNhapService bacSiDangNhapService;
     private final LichHenKhamRepository lichHenKhamRepository;
@@ -68,6 +77,8 @@ public class KhamBenhServiceImpl implements KhamBenhService {
     private final LichSuSuaBenhAnService lichSuSuaBenhAnService;
     private final BenhAnMapper benhAnMapper;
     private final BenhAnProperties benhAnProperties;
+    private final BanNhapKhamRepository banNhapKhamRepository;
+    private final JsonMapper jsonMapper;
 
     @Override
     @Transactional
@@ -76,6 +87,10 @@ public class KhamBenhServiceImpl implements KhamBenhService {
         // Khoá dòng lịch hẹn rồi mới kiểm tra: bấm lưu 2 lần thì lần sau thấy lịch hẹn đã hoàn thành
         LichHen lichHen = cuaBacSi(bacSi, lichHenKhamRepository.findByIdForUpdate(idLichHen));
         if (!lichHen.getTrangThai().choPhepChuyenSang(TrangThaiLichHen.DA_HOAN_THANH)) {
+            throw new LoiNghiepVu(MaLoi.LICH_HEN_KHONG_KHAM_DUOC);
+        }
+        // Ca khám đã hủy, lịch hẹn chờ bệnh nhân đổi lịch: không khám được (hàng đợi cũng không gọi lịch hẹn này)
+        if (lichHen.isCanDoiLich()) {
             throw new LoiNghiepVu(MaLoi.LICH_HEN_KHONG_KHAM_DUOC);
         }
         if (lichHen.getKhungGio().getGioBatDau().toLocalDate().isAfter(LocalDate.now())) {
@@ -95,6 +110,8 @@ public class KhamBenhServiceImpl implements KhamBenhService {
         benhAn.setMaTokenSoKham(TokenNgauNhien.tao());
         ganNoiDung(benhAn, request);
         hoSoBenhAnRepository.saveAndFlush(benhAn);
+        // Bản nháp đã thành kết quả khám: xoá cùng transaction (lưu tạm đến sau bị chặn vì lệch phiên bản)
+        banNhapKhamRepository.xoaTheoLichHen(idLichHen);
         // Ngoại lệ có chủ đích: chỉ đổi trạng thái lịch hẹn và gán mã lượt khám, cùng transaction với hồ sơ bệnh án.
         // Mã suy từ id lịch hẹn (dòng đang khoá) nên nhiều lượt hoàn thành cùng lúc không trùng mã
         lichHen.setMaLuotKham(MaLuotKham.tu(lichHen.getId(), lichHen.getKhungGio().getGioBatDau().toLocalDate()));
@@ -127,6 +144,7 @@ public class KhamBenhServiceImpl implements KhamBenhService {
         benhAn.setPhienBan(benhAn.getPhienBan() + 1);
         benhAn.setNgaySuaCuoi(LocalDateTime.now());
         hoSoBenhAnRepository.saveAndFlush(benhAn);
+        banNhapKhamRepository.xoaTheoLichHen(idLichHen);
         lichSuSuaBenhAnService.ghi(benhAn, bacSi, request.lyDoSua().trim(), truoc, sau);
         log.info("Bác sĩ id={} sửa hồ sơ bệnh án của lịch hẹn id={} lên phiên bản {}, đổi {}", bacSi.getId(), idLichHen,
                 benhAn.getPhienBan(), cacTruongDoi);
@@ -138,6 +156,67 @@ public class KhamBenhServiceImpl implements KhamBenhService {
         BacSi bacSi = bacSiDangNhapService.layBacSiDangHoatDong(idTaiKhoanBacSi);
         LichHen lichHen = cuaBacSi(bacSi, lichHenKhamRepository.findById(idLichHen));
         return benhAnMapper.toResponse(layBenhAn(idLichHen), lichHen);
+    }
+
+    @Override
+    public BanNhapKhamResponse xemBanNhap(Long idTaiKhoanBacSi, Long idLichHen) {
+        BacSi bacSi = bacSiDangNhapService.layBacSiDangHoatDong(idTaiKhoanBacSi);
+        cuaBacSi(bacSi, lichHenKhamRepository.findById(idLichHen));
+        // Bản nháp do bác sĩ khác lưu (lịch hẹn đã đổi bác sĩ) không cho bác sĩ này thấy
+        return banNhapKhamRepository.findByLichHenId(idLichHen)
+                .filter(banNhap -> banNhap.getBacSi().getId().equals(bacSi.getId()))
+                .map(banNhap -> new BanNhapKhamResponse(banNhap.getPhienBanNen(),
+                        jsonMapper.readTree(banNhap.getDuLieu()), banNhap.getNgayCapNhat()))
+                .orElse(null);
+    }
+
+    @Override
+    @Transactional
+    public BanNhapKhamResponse luuBanNhap(Long idTaiKhoanBacSi, Long idLichHen, BanNhapKhamRequest request) {
+        BacSi bacSi = bacSiDangNhapService.layBacSiDangHoatDong(idTaiKhoanBacSi);
+        // Khoá dòng lịch hẹn như ghiNhan: lưu tạm và hoàn thành khám chạy lần lượt, lưu tạm đến sau thấy hồ sơ bệnh án
+        LichHen lichHen = cuaBacSi(bacSi, lichHenKhamRepository.findByIdForUpdate(idLichHen));
+        JsonNode duLieu = request.duLieu();
+        if (duLieu == null || !duLieu.isObject() || duLieu.toString().length() > DO_DAI_BAN_NHAP_TOI_DA) {
+            throw new LoiNghiepVu(MaLoi.DU_LIEU_KHONG_HOP_LE, "loi.DU_LIEU_KHONG_HOP_LE.banNhap");
+        }
+        Optional<HoSoBenhAn> benhAn = hoSoBenhAnRepository.findByLichHenId(idLichHen);
+        if (benhAn.isPresent()) {
+            // Đang sửa hồ sơ bệnh án: cùng hạn sửa với sua, và phải dựa trên phiên bản đang lưu
+            if (LocalDateTime.now().isAfter(benhAnProperties.hanSua(benhAn.get().getNgayTao()))) {
+                throw new LoiNghiepVu(MaLoi.HET_HAN_SUA_BENH_AN);
+            }
+            if (!Objects.equals(request.phienBanNen(), benhAn.get().getPhienBan())) {
+                throw new LoiNghiepVu(MaLoi.DU_LIEU_DA_THAY_DOI, "loi.DU_LIEU_DA_THAY_DOI.banNhap");
+            }
+        } else {
+            // Chưa có hồ sơ bệnh án: bản nháp phải dựa trên form ghi nhận (phienBanNen null)
+            if (request.phienBanNen() != null) {
+                throw new LoiNghiepVu(MaLoi.DU_LIEU_DA_THAY_DOI, "loi.DU_LIEU_DA_THAY_DOI.banNhap");
+            }
+            // Cùng điều kiện với ghiNhan; chưa đến ngày khám vẫn lưu tạm được (form mở được trước ngày)
+            if (!lichHen.getTrangThai().choPhepChuyenSang(TrangThaiLichHen.DA_HOAN_THANH) || lichHen.isCanDoiLich()) {
+                throw new LoiNghiepVu(MaLoi.LICH_HEN_KHONG_KHAM_DUOC);
+            }
+        }
+        BanNhapKham banNhap = banNhapKhamRepository.findByLichHenId(idLichHen).orElseGet(BanNhapKham::new);
+        if (banNhap.getLichHen() == null) {
+            banNhap.setLichHen(lichHen);
+        }
+        banNhap.setBacSi(bacSi);
+        banNhap.setPhienBanNen(request.phienBanNen());
+        banNhap.setDuLieu(duLieu.toString());
+        banNhap.setNgayCapNhat(LocalDateTime.now());
+        banNhapKhamRepository.saveAndFlush(banNhap);
+        return new BanNhapKhamResponse(banNhap.getPhienBanNen(), duLieu, banNhap.getNgayCapNhat());
+    }
+
+    @Override
+    @Transactional
+    public void xoaBanNhap(Long idTaiKhoanBacSi, Long idLichHen) {
+        BacSi bacSi = bacSiDangNhapService.layBacSiDangHoatDong(idTaiKhoanBacSi);
+        cuaBacSi(bacSi, lichHenKhamRepository.findById(idLichHen));
+        banNhapKhamRepository.xoaTheoLichHen(idLichHen);
     }
 
     /** Lịch hẹn không có và lịch hẹn của bác sĩ khác trả cùng 1 lỗi: không lộ lịch hẹn nào tồn tại. */

@@ -20,6 +20,10 @@ public interface PhongKhamRepository extends JpaRepository<PhongKham, Long> {
     @EntityGraph(attributePaths = "chuyenKhoa")
     List<PhongKham> findByTrangThaiOrderByTenPhongAsc(TrangThaiPhongKham trangThai);
 
+    /** Mọi phòng khám (kể cả ngừng hoạt động) theo tên, lấy sẵn chuyên khoa: cho ô chọn của quản trị viên. */
+    @EntityGraph(attributePaths = "chuyenKhoa")
+    List<PhongKham> findAllByOrderByTenPhongAscIdAsc();
+
     List<PhongKham> findByChuyenKhoaIdAndTrangThaiOrderByTenPhongAsc(Long chuyenKhoaId, TrangThaiPhongKham trangThai);
 
     long countByChuyenKhoaId(Long chuyenKhoaId);

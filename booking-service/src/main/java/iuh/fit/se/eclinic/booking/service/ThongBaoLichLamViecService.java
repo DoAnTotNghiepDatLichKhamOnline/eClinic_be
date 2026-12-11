@@ -69,4 +69,7 @@ public interface ThongBaoLichLamViecService {
     /** Ca khám đổi phòng (lịch hẹn đã mang phòng mới): báo tài khoản đã đặt và tài khoản của hồ sơ bệnh nhân. */
     void lichHenDoiPhong(LichHen lichHen);
 
+    /** Ca đã hủy của lịch hẹn được khôi phục (bác sĩ công tác lại): chỉ báo trong ứng dụng cho phía bệnh nhân. */
+    void lichHenKhoiPhuc(LichHen lichHen);
+
 }

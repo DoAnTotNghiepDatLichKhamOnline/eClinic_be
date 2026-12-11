@@ -29,8 +29,10 @@ import iuh.fit.se.eclinic.catalog.dto.request.SuaBacSiRequest;
 import iuh.fit.se.eclinic.catalog.dto.request.ThemBacSiRequest;
 import iuh.fit.se.eclinic.catalog.dto.response.AnhBacSiQuanTriResponse;
 import iuh.fit.se.eclinic.catalog.dto.response.AnhHuongNgungCongTacResponse;
+import iuh.fit.se.eclinic.catalog.dto.response.BacSiLuaChonResponse;
 import iuh.fit.se.eclinic.catalog.dto.response.BacSiQuanTriResponse;
 import iuh.fit.se.eclinic.catalog.dto.response.HoSoBacSiQuanTriResponse;
+import iuh.fit.se.eclinic.catalog.dto.response.KetQuaCongTacLaiResponse;
 import iuh.fit.se.eclinic.catalog.dto.response.KetQuaNgungCongTacResponse;
 import iuh.fit.se.eclinic.catalog.service.AnhBacSiService;
 import iuh.fit.se.eclinic.catalog.service.HoSoBacSiService;
@@ -70,6 +72,12 @@ public class QuanTriBacSiController {
         return PhanHoiApi.ok(quanLyBacSiService.danhSach(tuKhoa, idChuyenKhoa, trangThai, trang, kichThuoc));
     }
 
+    @Operation(summary = "Mọi bác sĩ (kể cả ngừng công tác) theo tên, chỉ trường cần cho ô chọn, không phân trang")
+    @GetMapping("/lua-chon")
+    public PhanHoiApi<List<BacSiLuaChonResponse>> luaChon() {
+        return PhanHoiApi.ok(quanLyBacSiService.luaChon());
+    }
+
     @Operation(summary = "Thêm bác sĩ: tạo tài khoản đăng nhập (mật khẩu mặc định, phải đặt mật khẩu ở lần đăng nhập đầu) và"
             + " toàn bộ hồ sơ giới thiệu song ngữ trong 1 bước (mọi trường hồ sơ không bắt buộc, cùng ràng buộc với bản sửa"
             + " hồ sơ)")
@@ -102,11 +110,14 @@ public class QuanTriBacSiController {
                 "thanhCong.bacSiNgungCongTac");
     }
 
-    @Operation(summary = "Cho bác sĩ công tác lại: kích hoạt lại tài khoản, hiện lại trong danh sách công khai. Các ca đã hủy"
-            + " không được khôi phục")
+    @Operation(summary = "Cho bác sĩ công tác lại: kích hoạt lại tài khoản, hiện lại trong danh sách công khai, khôi phục"
+            + " các ca chưa kết thúc đã hủy khi ngừng công tác (phòng cũ đã có ca khác thì đổi sang phòng trống của chuyên"
+            + " khoa; ca vướng lịch được liệt kê ở cacCaBoQua). Trả 503 DICH_VU_NOI_BO_LOI nếu booking-service không phản"
+            + " hồi: bác sĩ vẫn đã công tác lại, các ca được khôi phục khi booking-service khởi động lại")
     @PostMapping("/{id}/cong-tac-lai")
-    public PhanHoiApi<HoSoBacSiQuanTriResponse> congTacLai(@PathVariable Long id) {
-        return PhanHoiApi.ok(quanLyBacSiService.congTacLai(id), "thanhCong.bacSiCongTacLai");
+    public PhanHoiApi<KetQuaCongTacLaiResponse> congTacLai(@PathVariable Long id) {
+        return PhanHoiApi.ok(quanLyBacSiService.congTacLai(NguoiDungHienTai.layIdTaiKhoan(), id),
+                "thanhCong.bacSiCongTacLai");
     }
 
     @Operation(summary = "Xem hồ sơ giới thiệu của bác sĩ (kể cả bác sĩ không hiển thị công khai)")

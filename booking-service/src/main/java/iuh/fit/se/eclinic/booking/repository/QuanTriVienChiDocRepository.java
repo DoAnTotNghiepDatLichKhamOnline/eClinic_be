@@ -11,4 +11,6 @@ public interface QuanTriVienChiDocRepository extends Repository<QuanTriVien, Lon
 
     Optional<QuanTriVien> findByTaiKhoanId(Long taiKhoanId);
 
+    Optional<QuanTriVien> findById(Long id);
+
 }

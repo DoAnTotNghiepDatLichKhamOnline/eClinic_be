@@ -3,6 +3,7 @@ package iuh.fit.se.eclinic.catalog.service;
 import java.util.List;
 
 import iuh.fit.se.eclinic.catalog.dto.request.PhongKhamRequest;
+import iuh.fit.se.eclinic.catalog.dto.response.PhongKhamLuaChonResponse;
 import iuh.fit.se.eclinic.catalog.dto.response.PhongKhamQuanTriResponse;
 import iuh.fit.se.eclinic.catalog.dto.response.PhongKhamResponse;
 import iuh.fit.se.eclinic.common.dto.TrangDuLieu;
@@ -22,6 +23,9 @@ public interface PhongKhamService {
 
     /** Phòng khám đang hoạt động kèm tên chuyên khoa; {@code idChuyenKhoa} null là mọi chuyên khoa. */
     List<PhongKhamResponse> danhSachDangHoatDong(Long idChuyenKhoa);
+
+    /** Mọi phòng khám theo tên (kể cả phòng ngừng hoạt động), không tính số liệu: cho ô chọn của quản trị viên. */
+    List<PhongKhamLuaChonResponse> luaChonQuanTri();
 
     /** Mọi phòng khám theo tên, kể cả phòng đã ngừng hoạt động. */
     TrangDuLieu<PhongKhamQuanTriResponse> danhSach(String tuKhoa, Long idChuyenKhoa, TrangThaiPhongKham trangThai,

@@ -4,5 +4,7 @@ package iuh.fit.se.eclinic.common.enums;
 public enum HanhDongCa {
     TAO,
     SUA,
-    HUY
+    HUY,
+    /** Ca đã hủy khi bác sĩ ngừng công tác được khôi phục khi bác sĩ công tác lại. */
+    KHOI_PHUC
 }

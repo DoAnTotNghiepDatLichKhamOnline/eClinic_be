@@ -111,6 +111,15 @@ public interface BacSiRepository extends JpaRepository<BacSi, Long> {
             """)
     Page<BacSi> timChoQuanTri(String mau, Long idChuyenKhoa, TrangThaiBacSi trangThai, Pageable pageable);
 
+    /** Mọi bác sĩ (kể cả ngừng công tác) theo tên, lấy sẵn tài khoản và chuyên khoa: cho ô chọn của quản trị viên. */
+    @Query("""
+            select b from BacSi b
+              join fetch b.taiKhoan t
+              join fetch b.chuyenKhoa
+            order by t.hoTen, b.id
+            """)
+    List<BacSi> timChoLuaChon();
+
     /** Khoá dòng bác sĩ khi đổi trạng thái, chuyên khoa; booking-service khoá cùng dòng khi xếp ca. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from BacSi b where b.id = :id")
