@@ -14,6 +14,11 @@ public enum NguonThayDoiCa {
     NHAP_EXCEL,
     /** Hủy hàng loạt khi quản trị viên khai báo ngày bệnh viện nghỉ. */
     NGAY_NGHI,
+    /**
+     * Khôi phục các ca đã hủy khi bác sĩ ngừng công tác: quản trị viên cho bác sĩ công tác lại, hoặc lần sửa chữa
+     * lúc booking-service khởi động (ghi quản trị viên đã cho bác sĩ ngừng công tác).
+     */
+    CONG_TAC_LAI,
     /** Dữ liệu mẫu (SEED_DATA) của identity-service. */
     DU_LIEU_MAU,
     /** Ca có trước khi có bảng lịch sử: ảnh ca là giá trị lúc chạy migration. */

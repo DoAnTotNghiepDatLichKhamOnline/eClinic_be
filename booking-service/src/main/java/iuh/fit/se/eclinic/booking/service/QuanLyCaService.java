@@ -1,6 +1,7 @@
 package iuh.fit.se.eclinic.booking.service;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -8,6 +9,7 @@ import iuh.fit.se.eclinic.booking.dto.request.DongCaNhap;
 import iuh.fit.se.eclinic.booking.dto.request.SaoChepCaRequest;
 import iuh.fit.se.eclinic.booking.dto.request.SuaCaRequest;
 import iuh.fit.se.eclinic.booking.dto.request.TaoCaRequest;
+import iuh.fit.se.eclinic.booking.dto.response.CaBoQua;
 import iuh.fit.se.eclinic.booking.dto.response.CaLamViecResponse;
 import iuh.fit.se.eclinic.booking.dto.response.KetQuaHuyCaResponse;
 import iuh.fit.se.eclinic.booking.dto.response.KetQuaNhapExcelResponse;
@@ -30,6 +32,21 @@ public interface QuanLyCaService {
 
     /** Như {@link #huy} nhưng không báo bác sĩ: dùng khi hủy hàng loạt ca của bác sĩ ngừng công tác. */
     int huyKhongBaoBacSi(Long idTaiKhoanQuanTri, Long idLichLamViec, String lyDo);
+
+    /** Kết quả khôi phục 1 ca: {@code boQua} khác null khi ca không khôi phục được vì vướng lịch. */
+    record KetQuaKhoiPhucCa(boolean daKhoiPhuc, boolean doiPhong, int soLichHen, CaBoQua boQua) {
+
+        public static final KetQuaKhoiPhucCa KHONG_CON_CHO = new KetQuaKhoiPhucCa(false, false, 0, null);
+    }
+
+    /**
+     * Khôi phục 1 ca đã hủy khi bác sĩ ngừng công tác (transaction riêng): ca, lượt khám và lịch hẹn còn hiệu lực trở
+     * lại; phòng cũ đã có ca khác thì chuyển sang phòng trống đầu tiên của chuyên khoa. Ca không còn chờ khôi phục
+     * (đã khôi phục, đã qua...) thì không làm gì; vướng lịch thì bỏ qua kèm lý do, không ghi gì.
+     *
+     * @param idQuanTriVien id hồ sơ quản trị viên ghi vào lịch sử
+     */
+    KetQuaKhoiPhucCa khoiPhucCaDaHuy(Long idLichLamViec, Long idQuanTriVien, LocalDateTime bayGio);
 
     /** Lịch hẹn còn hiệu lực đang chờ bệnh nhân đổi lịch vì ca khám bị hủy, giờ khám cũ sớm nhất trước. */
     TrangDuLieu<LichHenTrongCaResponse> lichHenCanDoi(int trang, int kichThuoc);

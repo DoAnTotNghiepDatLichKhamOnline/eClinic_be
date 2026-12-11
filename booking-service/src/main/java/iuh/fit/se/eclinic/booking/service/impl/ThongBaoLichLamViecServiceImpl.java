@@ -293,6 +293,16 @@ public class ThongBaoLichLamViecServiceImpl implements ThongBaoLichLamViecServic
         }
     }
 
+    @Override
+    public void lichHenKhoiPhuc(LichHen lichHen) {
+        ThamSoThongBao thamSo = ThamSoThongBao.tao().chu(lichHen.getMaTraCuu())
+                .gioNgay(lichHen.getKhungGio().getGioBatDau());
+        for (Long idTaiKhoan : ThongBaoLichHenServiceImpl.taiKhoanPhiaBenhNhan(lichHen)) {
+            ghi(LoaiThongBao.LICH_HEN_DA_XAC_NHAN, idTaiKhoan, lichHen.getId(), null, "thongBao.lichHenKhoiPhuc",
+                    thamSo);
+        }
+    }
+
     /** 3 tham số của 1 ca: giờ bắt đầu, giờ kết thúc, ngày (mẫu viết "{n}-{n+1} ngày {n+2}"). */
     private static ThamSoThongBao ca(ThamSoThongBao thamSo, LichLamViec ca) {
         return thamSo.gio(ca.getGioBatDau()).gio(ca.getGioKetThuc()).ngay(ca.getNgayLamViec());

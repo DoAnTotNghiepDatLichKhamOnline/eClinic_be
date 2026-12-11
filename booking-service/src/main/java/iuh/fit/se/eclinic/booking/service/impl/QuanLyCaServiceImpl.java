@@ -28,6 +28,7 @@ import iuh.fit.se.eclinic.booking.dto.request.DongCaNhap;
 import iuh.fit.se.eclinic.booking.dto.request.SaoChepCaRequest;
 import iuh.fit.se.eclinic.booking.dto.request.SuaCaRequest;
 import iuh.fit.se.eclinic.booking.dto.request.TaoCaRequest;
+import iuh.fit.se.eclinic.booking.dto.response.CaBoQua;
 import iuh.fit.se.eclinic.booking.dto.response.CaLamViecResponse;
 import iuh.fit.se.eclinic.booking.dto.response.KetQuaHuyCaResponse;
 import iuh.fit.se.eclinic.booking.dto.response.KetQuaNhapExcelResponse;
@@ -71,6 +72,7 @@ import iuh.fit.se.eclinic.common.entity.scheduling.LichLamViec;
 import iuh.fit.se.eclinic.common.entity.scheduling.LichSuCaLamViec;
 import iuh.fit.se.eclinic.common.enums.HanhDongCa;
 import iuh.fit.se.eclinic.common.enums.NgonNgu;
+import iuh.fit.se.eclinic.common.enums.NguonThayDoiCa;
 import iuh.fit.se.eclinic.common.enums.SuKienLichHen;
 import iuh.fit.se.eclinic.common.enums.TrangThaiBacSi;
 import iuh.fit.se.eclinic.common.enums.TrangThaiKhungGio;
@@ -215,6 +217,154 @@ public class QuanLyCaServiceImpl implements QuanLyCaService {
         QuanTriVien quanTri = layQuanTriVien(idTaiKhoanQuanTri);
         LichLamViec ca = khoaCaConSuaDuoc(idLichLamViec);
         return huyCaDaKhoa(ca, quanTri, LyDoHuyCa.nguoiDungGo(lyDo), NguonThayDoi.NGUNG_CONG_TAC);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public KetQuaKhoiPhucCa khoiPhucCaDaHuy(Long idLichLamViec, Long idQuanTriVien, LocalDateTime bayGio) {
+        QuanTriVien quanTri = quanTriVienChiDocRepository.findById(idQuanTriVien)
+                .orElseThrow(() -> new LoiKhongTimThay("QuanTriVien", idQuanTriVien));
+        // Thứ tự khoá như xếp / sửa ca: khoá xếp ca → ca → bác sĩ → phòng → lịch hẹn → lượt khám
+        giuKhoaXepCa();
+        LichLamViec ca = lichLamViecRepository.findByIdForUpdate(idLichLamViec)
+                .orElseThrow(() -> new LoiKhongTimThay("LichLamViec", idLichLamViec));
+        if (!conChoKhoiPhuc(ca, bayGio)) {
+            return KetQuaKhoiPhucCa.KHONG_CON_CHO;
+        }
+        LocalDate ngay = ca.getNgayLamViec();
+        LocalTime gioBatDau = ca.getGioBatDau();
+        LocalTime gioKetThuc = ca.getGioKetThuc();
+        PhongKham phongCu = ca.getPhongKham();
+
+        BacSi bacSi = khoaBacSi(ca.getBacSi().getId(), false);
+        ViPham viPham = viPhamBacSi(bacSi);
+        if (viPham == null) {
+            viPham = viPhamNgayNghi(ngay);
+        }
+        if (viPham == null && lichLamViecRepository.existsTrungCaCuaBacSi(bacSi.getId(), ngay, gioBatDau, gioKetThuc,
+                ca.getId())) {
+            viPham = new ViPham(MaLoi.TRUNG_LICH_LAM_VIEC, "loi.TRUNG_LICH_LAM_VIEC.bacSi");
+        }
+        PhongKham phongMoi = null;
+        if (viPham == null) {
+            Long idPhong = chonPhongKhoiPhuc(ca, bacSi);
+            if (idPhong == null) {
+                viPham = new ViPham(MaLoi.TRUNG_LICH_LAM_VIEC, "loi.TRUNG_LICH_LAM_VIEC.khongConPhong");
+            } else {
+                phongMoi = khoaPhongKham(idPhong, bacSi, false);
+                viPham = viPhamPhong(phongMoi, bacSi);
+                // Xét lại sau khi khoá phòng: request khác có thể vừa xếp ca vào phòng này
+                if (viPham == null && lichLamViecRepository.existsTrungCaCuaPhongKham(idPhong, ngay, gioBatDau,
+                        gioKetThuc, ca.getId())) {
+                    viPham = new ViPham(MaLoi.TRUNG_LICH_LAM_VIEC, "loi.TRUNG_LICH_LAM_VIEC.phongKham");
+                }
+            }
+        }
+        if (viPham == null) {
+            viPham = viPhamGioLamTuan(bacSi.getId(), ngay, gioBatDau, gioKetThuc, null, 0);
+        }
+        if (viPham != null) {
+            return new KetQuaKhoiPhucCa(false, false, 0, new CaBoQua(ca.getId(), ngay, gioBatDau, gioKetThuc,
+                    phongCu.ten(NgonNgu.hienTai()), viPham.cau(messageSource)));
+        }
+
+        DaKhoa daKhoa = khoaLichHenVaLuot(ca.getId());
+        List<LichHen> giuLuot = khoiPhucLuot(ca, daKhoa);
+        // Chỉ lịch hẹn đang chờ đổi lịch mới được ghi nhật ký và báo; lịch hẹn đã đổi / đã hủy giữ nguyên
+        List<LichHen> khoiPhuc = giuLuot.stream().filter(LichHen::isCanDoiLich).toList();
+        boolean doiPhong = !phongCu.getId().equals(phongMoi.getId());
+        for (LichHen lichHen : giuLuot) {
+            lichHen.setCanDoiLich(false);
+            if (doiPhong) {
+                lichHen.setPhongKham(phongMoi);
+            }
+        }
+        ca.setTrangThai(TrangThaiLichLamViec.HOAT_DONG);
+        if (doiPhong) {
+            ca.setPhongKham(phongMoi);
+        }
+        lichLamViecRepository.flush();
+        luotKhamService.danhLaiSoThuTu(phongMoi.getId(), ngay);
+        if (doiPhong) {
+            luotKhamService.danhLaiSoThuTu(phongCu.getId(), ngay);
+        }
+        ghiLichSu(ca, HanhDongCa.KHOI_PHUC, NguonThayDoi.CONG_TAC_LAI, quanTri, null);
+        NguoiThucHien nguoi = NguoiThucHien.quanTri(quanTri);
+        for (LichHen lichHen : khoiPhuc) {
+            lichSuLichHenService.ghi(lichHen, SuKienLichHen.CA_KHOI_PHUC, nguoi);
+            thongBaoLichLamViecService.lichHenKhoiPhuc(lichHen);
+            if (doiPhong) {
+                thongBaoLichLamViecService.lichHenDoiPhong(lichHen);
+            }
+        }
+        return new KetQuaKhoiPhucCa(true, doiPhong, khoiPhuc.size(), null);
+    }
+
+    /** Ca vẫn chờ khôi phục (xét lại sau khi khoá ca): đã hủy, chưa kết thúc, lần đổi cuối là hủy do ngừng công tác. */
+    private boolean conChoKhoiPhuc(LichLamViec ca, LocalDateTime bayGio) {
+        if (ca.getTrangThai() != TrangThaiLichLamViec.DA_HUY
+                || !ca.getNgayLamViec().atTime(ca.getGioKetThuc()).isAfter(bayGio)) {
+            return false;
+        }
+        return lichSuCaLamViecRepository.timDongMoiNhatCuaCa(ca.getId())
+                .filter(dong -> dong.getHanhDong() == HanhDongCa.HUY
+                        && dong.getNguon() == NguonThayDoiCa.NGUNG_CONG_TAC)
+                .isPresent();
+    }
+
+    /**
+     * Phòng cho ca khôi phục, chưa khoá: phòng cũ nếu còn hoạt động, đúng chuyên khoa hiện tại của bác sĩ và còn trống
+     * vào giờ đó; nếu không, phòng trống đầu tiên (theo id) đang hoạt động của chuyên khoa. Null nếu không còn phòng.
+     */
+    private Long chonPhongKhoiPhuc(LichLamViec ca, BacSi bacSi) {
+        PhongKham phongCu = ca.getPhongKham();
+        if (viPhamPhong(phongCu, bacSi) == null && !lichLamViecRepository.existsTrungCaCuaPhongKham(phongCu.getId(),
+                ca.getNgayLamViec(), ca.getGioBatDau(), ca.getGioKetThuc(), ca.getId())) {
+            return phongCu.getId();
+        }
+        return phongKhamChiDocRepository.timDangHoatDongCuaChuyenKhoa(bacSi.getChuyenKhoa().getId()).stream()
+                .map(PhongKham::getId)
+                .filter(idPhong -> !lichLamViecRepository.existsTrungCaCuaPhongKham(idPhong, ca.getNgayLamViec(),
+                        ca.getGioBatDau(), ca.getGioKetThuc(), ca.getId()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /**
+     * Mở lại các lượt khám còn đúng giờ và sức chứa hiện tại của ca (lượt bị bỏ khi sửa ca trước đó giữ DA_HUY): lượt
+     * có lịch hẹn còn hiệu lực thành DA_DAT, còn lại CON_TRONG.
+     *
+     * @return lịch hẹn còn hiệu lực nằm trên các lượt vừa mở lại
+     */
+    private List<LichHen> khoiPhucLuot(LichLamViec ca, DaKhoa daKhoa) {
+        LocalDate ngay = ca.getNgayLamViec();
+        int thoiLuong = ca.getThoiLuongLuotPhut();
+        Set<LocalDateTime> gioHopLe = new HashSet<>();
+        for (LocalTime gio : ChiaCaLamViec.gioBatDauCacLuot(ca.getGioBatDau(), ca.getGioKetThuc(),
+                ca.getSoLuotToiDaMoiGio(), thoiLuong)) {
+            gioHopLe.add(ngay.atTime(gio));
+        }
+        Map<Long, LichHen> lichHenTheoLuot = new HashMap<>();
+        daKhoa.lichHen().forEach(lichHen -> lichHenTheoLuot.put(lichHen.getKhungGio().getId(), lichHen));
+        List<LichHen> khoiPhuc = new ArrayList<>();
+        Set<LocalDateTime> daMo = new HashSet<>();
+        // Lượt có lịch hẹn xét trước: 2 lượt trùng giờ thì lượt đang giữ lịch hẹn được mở lại
+        List<KhungGioKham> cacLuot = daKhoa.luot().stream()
+                .sorted(Comparator.comparing((KhungGioKham luot) -> !lichHenTheoLuot.containsKey(luot.getId())))
+                .toList();
+        for (KhungGioKham luot : cacLuot) {
+            boolean dungGio = gioHopLe.contains(luot.getGioBatDau())
+                    && luot.getGioKetThuc().equals(luot.getGioBatDau().plusMinutes(thoiLuong));
+            if (!dungGio || !daMo.add(luot.getGioBatDau())) {
+                continue;
+            }
+            LichHen lichHen = lichHenTheoLuot.get(luot.getId());
+            luot.setTrangThai(lichHen != null ? TrangThaiKhungGio.DA_DAT : TrangThaiKhungGio.CON_TRONG);
+            if (lichHen != null) {
+                khoiPhuc.add(lichHen);
+            }
+        }
+        return khoiPhuc;
     }
 
     @Override

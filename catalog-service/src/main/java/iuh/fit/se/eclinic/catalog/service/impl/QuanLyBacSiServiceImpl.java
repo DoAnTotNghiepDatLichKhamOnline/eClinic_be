@@ -14,12 +14,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import iuh.fit.se.eclinic.catalog.client.LichLamViecClient;
 import iuh.fit.se.eclinic.catalog.client.LichLamViecClient.KetQuaHuyCa;
+import iuh.fit.se.eclinic.catalog.client.LichLamViecClient.KetQuaKhoiPhucCa;
 import iuh.fit.se.eclinic.catalog.client.TaiKhoanClient;
 import iuh.fit.se.eclinic.catalog.dto.request.SuaBacSiRequest;
 import iuh.fit.se.eclinic.catalog.dto.request.ThemBacSiRequest;
 import iuh.fit.se.eclinic.catalog.dto.response.AnhHuongNgungCongTacResponse;
+import iuh.fit.se.eclinic.catalog.dto.response.BacSiLuaChonResponse;
 import iuh.fit.se.eclinic.catalog.dto.response.BacSiQuanTriResponse;
 import iuh.fit.se.eclinic.catalog.dto.response.HoSoBacSiQuanTriResponse;
+import iuh.fit.se.eclinic.catalog.dto.response.KetQuaCongTacLaiResponse;
 import iuh.fit.se.eclinic.catalog.dto.response.KetQuaNgungCongTacResponse;
 import iuh.fit.se.eclinic.catalog.mapper.BacSiMapper;
 import iuh.fit.se.eclinic.catalog.repository.BacSiRepository;
@@ -75,6 +78,12 @@ public class QuanLyBacSiServiceImpl implements QuanLyBacSiService {
                         .collect(Collectors.toMap(SoCaTheoBacSi::getIdBacSi, SoCaTheoBacSi::getSoCa));
         return TrangDuLieu.tu(ketQua.map(bacSi -> bacSiMapper.toDongQuanTri(bacSi,
                 soLuotDaKham.getOrDefault(bacSi.getId(), 0L), soCaSapToi.getOrDefault(bacSi.getId(), 0L))));
+    }
+
+    @Override
+    public List<BacSiLuaChonResponse> luaChon() {
+        // join fetch đã tải mọi thứ mapper đọc, như danhSach
+        return bacSiRepository.timChoLuaChon().stream().map(bacSiMapper::toLuaChon).toList();
     }
 
     @Override
@@ -226,13 +235,28 @@ public class QuanLyBacSiServiceImpl implements QuanLyBacSiService {
     }
 
     @Override
-    public HoSoBacSiQuanTriResponse congTacLai(Long idBacSi) {
+    public KetQuaCongTacLaiResponse congTacLai(Long idTaiKhoanQuanTri, Long idBacSi) {
         Long idTaiKhoan = timBacSi(idBacSi).getTaiKhoan().getId();
         // Tài khoản trước: identity-service lỗi thì bác sĩ vẫn ở trạng thái cũ
         taiKhoanClient.kichHoatLai(idTaiKhoan);
+        // Commit trước khi khôi phục ca: booking-service chỉ khôi phục ca của bác sĩ đang công tác
         giaoDich.executeWithoutResult(trangThai -> khoaBacSi(idBacSi).setTrangThai(TrangThaiBacSi.DANG_CONG_TAC));
         log.info("Bác sĩ id={} công tác lại, tài khoản id={} được kích hoạt lại", idBacSi, idTaiKhoan);
-        return hoSoBacSiService.layHoSo(idBacSi);
+        KetQuaKhoiPhucCa ketQua;
+        try {
+            ketQua = lichLamViecClient.khoiPhucCa(idBacSi, idTaiKhoanQuanTri);
+        } catch (LoiNghiepVu ex) {
+            if (ex.getMaLoi() != MaLoi.DICH_VU_NOI_BO_LOI) {
+                throw ex;
+            }
+            // Bác sĩ vẫn đã công tác lại; booking-service khôi phục các ca này lúc khởi động
+            log.warn("Bác sĩ id={} đã công tác lại nhưng chưa khôi phục được ca đã hủy (booking-service không phản hồi)",
+                    idBacSi);
+            throw new LoiNghiepVu(MaLoi.DICH_VU_NOI_BO_LOI, "loi.DICH_VU_NOI_BO_LOI.congTacLaiChuaKhoiPhucCa");
+        }
+        return new KetQuaCongTacLaiResponse(hoSoBacSiService.layHoSo(idBacSi), ketQua.soCaKhoiPhuc(),
+                ketQua.soCaDoiPhong(), ketQua.soLichHenKhoiPhuc(),
+                ketQua.cacCaBoQua() == null ? List.of() : ketQua.cacCaBoQua());
     }
 
     private void kiemTraKhongConCaSapToi(Long idBacSi) {

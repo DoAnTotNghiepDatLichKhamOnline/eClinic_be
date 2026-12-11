@@ -78,6 +78,21 @@ public class QuanTriLichLamViecController {
         return PhanHoiApi.ok(lichLamViecService.lichToanVien(tuNgay, denNgay, idChuyenKhoa, idBacSi, idPhongKham));
     }
 
+    @Operation(summary = "Các ca làm việc trong khoảng ngày (tối đa 42 ngày, kể cả ca đã huỷ) kèm số lượt đã đặt, theo"
+            + " trang (cùng thứ tự với lịch toàn viện); lọc theo chuyên khoa, bác sĩ, phòng khám")
+    @GetMapping("/phan-trang")
+    public PhanHoiApi<TrangDuLieu<CaLamViecResponse>> lichToanVienTheoTrang(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tuNgay,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate denNgay,
+            @RequestParam(required = false) Long idChuyenKhoa,
+            @RequestParam(required = false) Long idBacSi,
+            @RequestParam(required = false) Long idPhongKham,
+            @RequestParam(defaultValue = "0") @Min(0) int trang,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int kichThuoc) {
+        return PhanHoiApi.ok(lichLamViecService.lichToanVienTheoTrang(tuNgay, denNgay, idChuyenKhoa, idBacSi,
+                idPhongKham, trang, kichThuoc));
+    }
+
     @Operation(summary = "Xếp 1 ca làm việc (sinh các lượt khám), có thể lặp lại theo thứ trong tuần tới 1 ngày; ngày bệnh"
             + " viện nghỉ, ngày trùng giờ với ca khác của bác sĩ / phòng khám hoặc vượt giờ làm trong tuần bị bỏ qua và"
             + " liệt kê trong boQua. Không lặp lại: ngày nghỉ -> 409 NGAY_BENH_VIEN_NGHI")

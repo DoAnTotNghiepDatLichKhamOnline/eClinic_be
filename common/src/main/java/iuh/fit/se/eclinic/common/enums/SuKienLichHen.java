@@ -14,6 +14,8 @@ public enum SuKienLichHen {
     DOI_BAC_SI,
     /** Ca khám bị sửa phòng hoặc giờ. */
     CA_THAY_DOI,
+    /** Ca khám đã hủy khi bác sĩ ngừng công tác được khôi phục: lịch hẹn không còn phải đổi lịch. */
+    CA_KHOI_PHUC,
     /** Liên kết phiếu khám được cấp lại (cùng mã cũ), qua email hoặc trên màn hình của nhân viên. */
     CAP_LAI_LIEN_KET
 }

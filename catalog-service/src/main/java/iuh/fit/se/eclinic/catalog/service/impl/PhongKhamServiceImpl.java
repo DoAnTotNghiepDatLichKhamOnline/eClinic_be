@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import iuh.fit.se.eclinic.catalog.dto.request.PhongKhamRequest;
+import iuh.fit.se.eclinic.catalog.dto.response.PhongKhamLuaChonResponse;
 import iuh.fit.se.eclinic.catalog.dto.response.PhongKhamQuanTriResponse;
 import iuh.fit.se.eclinic.catalog.dto.response.PhongKhamResponse;
 import iuh.fit.se.eclinic.catalog.repository.ChuyenKhoaRepository;
@@ -63,6 +64,15 @@ public class PhongKhamServiceImpl implements PhongKhamService {
         return (idChuyenKhoa == null ? layDangHoatDong() : layDangHoatDongTheoChuyenKhoa(idChuyenKhoa)).stream()
                 .map(phong -> new PhongKhamResponse(phong.getId(), phong.ten(ngonNgu), phong.tang(ngonNgu),
                         phong.getChuyenKhoa().getId(), phong.getChuyenKhoa().ten(ngonNgu)))
+                .toList();
+    }
+
+    @Override
+    public List<PhongKhamLuaChonResponse> luaChonQuanTri() {
+        NgonNgu ngonNgu = NgonNgu.hienTai();
+        return phongKhamRepository.findAllByOrderByTenPhongAscIdAsc().stream()
+                .map(phong -> new PhongKhamLuaChonResponse(phong.getId(), phong.ten(ngonNgu), phong.tang(ngonNgu),
+                        phong.getChuyenKhoa().getId(), phong.getChuyenKhoa().ten(ngonNgu), phong.getTrangThai()))
                 .toList();
     }
 

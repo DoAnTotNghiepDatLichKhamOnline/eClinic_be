@@ -9,6 +9,7 @@ import iuh.fit.se.eclinic.booking.dto.response.GioLamTheoTuanResponse;
 import iuh.fit.se.eclinic.booking.dto.response.LichHenTrongCaResponse;
 import iuh.fit.se.eclinic.booking.dto.response.LichSuCaResponse;
 import iuh.fit.se.eclinic.booking.util.KhoangNgay;
+import iuh.fit.se.eclinic.common.dto.TrangDuLieu;
 import iuh.fit.se.eclinic.common.entity.scheduling.LichLamViec;
 
 public interface LichLamViecService {
@@ -30,6 +31,10 @@ public interface LichLamViecService {
     /** Lịch làm việc toàn viện cho quản trị viên, như {@link #lichCuaBacSi}; bộ lọc null = không lọc. */
     List<CaLamViecResponse> lichToanVien(LocalDate tuNgay, LocalDate denNgay, Long idChuyenKhoa, Long idBacSi,
             Long idPhongKham);
+
+    /** Như {@link #lichToanVien} nhưng theo trang; chỉ đếm lượt khám của các ca trong trang. */
+    TrangDuLieu<CaLamViecResponse> lichToanVienTheoTrang(LocalDate tuNgay, LocalDate denNgay, Long idChuyenKhoa,
+            Long idBacSi, Long idPhongKham, int trang, int kichThuoc);
 
     /** Lịch hẹn trong 1 ngày của bác sĩ đang đăng nhập, theo giờ khám; bộ lọc null là không lọc. */
     List<LichHenTrongCaResponse> lichHenCuaBacSiTheoNgay(Long idTaiKhoan, LocalDate ngay, Long idLichLamViec,
