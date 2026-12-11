@@ -12,6 +12,7 @@ import iuh.fit.se.eclinic.catalog.dto.request.CapNhatHoSoCuaToiRequest;
 import iuh.fit.se.eclinic.catalog.dto.response.AnhBacSiQuanTriResponse;
 import iuh.fit.se.eclinic.catalog.dto.response.AnhBacSiResponse;
 import iuh.fit.se.eclinic.catalog.dto.response.BacSiChiTietResponse;
+import iuh.fit.se.eclinic.catalog.dto.response.BacSiLuaChonResponse;
 import iuh.fit.se.eclinic.catalog.dto.response.BacSiQuanTriResponse;
 import iuh.fit.se.eclinic.catalog.dto.response.BacSiResponse;
 import iuh.fit.se.eclinic.catalog.dto.response.HoSoBacSiQuanTriResponse;
@@ -92,6 +93,14 @@ public class BacSiMapper {
                 bacSi.getChuyenKhoa().getId(), bacSi.getChuyenKhoa().ten(NgonNgu.hienTai()), soLuotDaKham,
                 bacSi.getTrangThai(), taiKhoan.getTrangThai(), taiKhoan.isPhaiDoiMatKhau(), soCaSapToi,
                 ngungCongTacChuaXong);
+    }
+
+    /** 1 bác sĩ trong ô chọn của quản trị viên; tên chuyên khoa theo ngôn ngữ của request. */
+    public BacSiLuaChonResponse toLuaChon(BacSi bacSi) {
+        TaiKhoan taiKhoan = bacSi.getTaiKhoan();
+        return new BacSiLuaChonResponse(bacSi.getId(), taiKhoan.getHoTen(), bacSi.getHocVi(),
+                bacSi.getChuyenKhoa().getId(), bacSi.getChuyenKhoa().ten(NgonNgu.hienTai()), bacSi.getTrangThai(),
+                taiKhoan.getTrangThai());
     }
 
     /** Mã hiển thị của bác sĩ (BS0007), xem {@link MaBacSi}. */

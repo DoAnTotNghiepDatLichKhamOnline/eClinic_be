@@ -1,5 +1,7 @@
 package iuh.fit.se.eclinic.catalog.controller;
 
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import iuh.fit.se.eclinic.catalog.dto.request.PhongKhamRequest;
+import iuh.fit.se.eclinic.catalog.dto.response.PhongKhamLuaChonResponse;
 import iuh.fit.se.eclinic.catalog.dto.response.PhongKhamQuanTriResponse;
 import iuh.fit.se.eclinic.catalog.service.PhongKhamService;
 import iuh.fit.se.eclinic.common.dto.PhanHoiApi;
@@ -45,6 +48,12 @@ public class QuanTriPhongKhamController {
             @RequestParam(defaultValue = "0") @Min(0) int trang,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int kichThuoc) {
         return PhanHoiApi.ok(phongKhamService.danhSach(tuKhoa, idChuyenKhoa, trangThai, trang, kichThuoc));
+    }
+
+    @Operation(summary = "Mọi phòng khám (kể cả ngừng hoạt động) theo tên, chỉ trường cần cho ô chọn, không phân trang")
+    @GetMapping("/lua-chon")
+    public PhanHoiApi<List<PhongKhamLuaChonResponse>> luaChon() {
+        return PhanHoiApi.ok(phongKhamService.luaChonQuanTri());
     }
 
     @Operation(summary = "Thêm phòng khám (409 TEN_PHONG_DA_TON_TAI nếu trùng tên)")

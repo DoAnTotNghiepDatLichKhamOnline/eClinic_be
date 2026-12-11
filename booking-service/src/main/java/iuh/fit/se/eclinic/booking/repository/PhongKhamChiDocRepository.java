@@ -29,4 +29,13 @@ public interface PhongKhamChiDocRepository extends Repository<PhongKham, Long> {
             """)
     List<PhongKham> timDangHoatDong();
 
+    /** Phòng đang hoạt động của 1 chuyên khoa, theo id: phòng thay thế khi khôi phục ca đã hủy. */
+    @Query("""
+            select p from PhongKham p join fetch p.chuyenKhoa
+            where p.trangThai = iuh.fit.se.eclinic.common.enums.TrangThaiPhongKham.HOAT_DONG
+              and p.chuyenKhoa.id = :idChuyenKhoa
+            order by p.id
+            """)
+    List<PhongKham> timDangHoatDongCuaChuyenKhoa(Long idChuyenKhoa);
+
 }

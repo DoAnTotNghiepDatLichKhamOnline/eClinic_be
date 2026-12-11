@@ -9,6 +9,8 @@ import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -110,6 +112,28 @@ public interface LichLamViecRepository extends JpaRepository<LichLamViec, Long> 
             """)
     List<LichLamViec> timTrongKhoang(LocalDate tuNgay, LocalDate denNgay, Long idChuyenKhoa, Long idBacSi,
             Long idPhongKham);
+
+    /** Như {@link #timTrongKhoang} nhưng theo trang; câu đếm không join fetch. */
+    @Query(value = """
+            select l from LichLamViec l
+              join fetch l.bacSi b
+              join fetch b.taiKhoan t
+              join fetch b.chuyenKhoa c
+              join fetch l.phongKham p
+            where l.ngayLamViec between :tuNgay and :denNgay
+              and (:idChuyenKhoa is null or c.id = :idChuyenKhoa)
+              and (:idBacSi is null or b.id = :idBacSi)
+              and (:idPhongKham is null or p.id = :idPhongKham)
+            order by l.ngayLamViec, l.gioBatDau, t.hoTen, l.id
+            """, countQuery = """
+            select count(l) from LichLamViec l
+            where l.ngayLamViec between :tuNgay and :denNgay
+              and (:idChuyenKhoa is null or l.bacSi.chuyenKhoa.id = :idChuyenKhoa)
+              and (:idBacSi is null or l.bacSi.id = :idBacSi)
+              and (:idPhongKham is null or l.phongKham.id = :idPhongKham)
+            """)
+    Page<LichLamViec> timTrangTrongKhoang(LocalDate tuNgay, LocalDate denNgay, Long idChuyenKhoa, Long idBacSi,
+            Long idPhongKham, Pageable pageable);
 
     /** Số lượt khám của 1 ca: tổng (không tính lượt đã huỷ), đã đặt, còn trống. */
     interface SoLuotCuaCa {

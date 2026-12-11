@@ -14,6 +14,8 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +41,7 @@ import iuh.fit.se.eclinic.booking.service.LichLamViecService;
 import iuh.fit.se.eclinic.booking.service.TaiKhoanService;
 import iuh.fit.se.eclinic.booking.util.ChuanHoaTen;
 import iuh.fit.se.eclinic.booking.util.KhoangNgay;
+import iuh.fit.se.eclinic.common.dto.TrangDuLieu;
 import iuh.fit.se.eclinic.common.entity.booking.LichHen;
 import iuh.fit.se.eclinic.common.entity.catalog.BacSi;
 import iuh.fit.se.eclinic.common.entity.scheduling.LichLamViec;
@@ -109,6 +112,17 @@ public class LichLamViecServiceImpl implements LichLamViecService {
         KhoangNgay.kiemTra(tuNgay, denNgay);
         return kemSoLuot(lichLamViecRepository.timTrongKhoang(tuNgay, denNgay, idChuyenKhoa, idBacSi, idPhongKham),
                 true);
+    }
+
+    @Override
+    public TrangDuLieu<CaLamViecResponse> lichToanVienTheoTrang(LocalDate tuNgay, LocalDate denNgay,
+            Long idChuyenKhoa, Long idBacSi, Long idPhongKham, int trang, int kichThuoc) {
+        KhoangNgay.kiemTra(tuNgay, denNgay);
+        // Pageable không sắp xếp: câu JPQL đã order by
+        Page<LichLamViec> page = lichLamViecRepository.timTrangTrongKhoang(tuNgay, denNgay, idChuyenKhoa, idBacSi,
+                idPhongKham, PageRequest.of(trang, kichThuoc));
+        return new TrangDuLieu<>(kemSoLuot(page.getContent(), true), page.getNumber(), page.getSize(),
+                page.getTotalElements(), page.getTotalPages());
     }
 
     @Override

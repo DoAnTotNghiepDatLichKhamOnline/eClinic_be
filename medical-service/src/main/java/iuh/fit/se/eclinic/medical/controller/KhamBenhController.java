@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,7 +20,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import iuh.fit.se.eclinic.common.dto.PhanHoiApi;
 import iuh.fit.se.eclinic.common.security.NguoiDungHienTai;
+import iuh.fit.se.eclinic.medical.dto.request.BanNhapKhamRequest;
 import iuh.fit.se.eclinic.medical.dto.request.BenhAnRequest;
+import iuh.fit.se.eclinic.medical.dto.response.BanNhapKhamResponse;
 import iuh.fit.se.eclinic.medical.dto.response.BenhAnResponse;
 import iuh.fit.se.eclinic.medical.dto.response.Icd10Response;
 import iuh.fit.se.eclinic.medical.dto.response.LichSuSuaBenhAnResponse;
@@ -48,7 +51,7 @@ public class KhamBenhController {
     private final BenhAnMapper benhAnMapper;
 
     @Operation(summary = "Ghi nhận kết quả khám: lưu hồ sơ bệnh án kèm đơn thuốc và chuyển lịch hẹn sang đã hoàn thành"
-            + " (409 nếu chưa đến ngày khám, hoặc lịch hẹn đã khám xong / đã hủy). Thuốc chọn theo idThuoc trong danh mục: 404"
+            + " (409 nếu chưa đến ngày khám, hoặc lịch hẹn đã khám xong / đã hủy / đang chờ đổi lịch vì ca khám bị hủy). Thuốc chọn theo idThuoc trong danh mục: 404"
             + " nếu không có, 409 THUOC_NGUNG_DUNG / THUOC_CHUA_XAC_MINH, 400 nếu 1 thuốc có 2 dòng. 400 nếu mã ICD-10 không"
             + " có trong danh mục, huyết áp thiếu 1 số hoặc tâm trương >= tâm thu, 1 thuốc quá 30 ngày (90 khi chẩn đoán chính"
             + " mạn tính), hoặc trẻ dưới 72 tháng có kê thuốc mà thiếu cân nặng. Phản hồi kèm maSoKham và linkSoKham (sổ khám"
@@ -78,6 +81,35 @@ public class KhamBenhController {
     @GetMapping("/lich-hen/{idLichHen}/benh-an")
     public PhanHoiApi<BenhAnResponse> xem(@PathVariable Long idLichHen) {
         return PhanHoiApi.ok(khamBenhService.xem(NguoiDungHienTai.layIdTaiKhoan(), idLichHen));
+    }
+
+    @Operation(summary = "Bản nháp form khám (Lưu tạm) của 1 lịch hẹn của tôi: phienBanNen, duLieu (JSON form khám),"
+            + " ngayCapNhat. duLieu null khi chưa lưu tạm hoặc bản nháp do bác sĩ khác lưu. 404 nếu lịch hẹn không có hoặc"
+            + " không phải của tôi")
+    @GetMapping("/lich-hen/{idLichHen}/ban-nhap")
+    public PhanHoiApi<BanNhapKhamResponse> xemBanNhap(@PathVariable Long idLichHen) {
+        return PhanHoiApi.ok(khamBenhService.xemBanNhap(NguoiDungHienTai.layIdTaiKhoan(), idLichHen));
+    }
+
+    @Operation(summary = "Lưu tạm form khám: thêm hoặc ghi đè bản nháp của lịch hẹn (mỗi lịch hẹn 1 bản). phienBanNen ="
+            + " phiên bản hồ sơ bệnh án đang mở, null khi chưa ghi nhận kết quả khám. 400 DU_LIEU_KHONG_HOP_LE nếu duLieu"
+            + " không phải object JSON hoặc quá 200.000 ký tự; 404 nếu lịch hẹn không có hoặc không phải của tôi; 409"
+            + " DU_LIEU_DA_THAY_DOI nếu phienBanNen lệch hồ sơ bệnh án đang lưu, 409 LICH_HEN_KHONG_KHAM_DUOC nếu lịch hẹn đã"
+            + " hủy / đang chờ đổi lịch, 409 HET_HAN_SUA_BENH_AN nếu hồ sơ bệnh án đã quá hạn sửa. Ghi nhận / sửa hồ sơ bệnh"
+            + " án xoá bản nháp")
+    @PutMapping("/lich-hen/{idLichHen}/ban-nhap")
+    public PhanHoiApi<BanNhapKhamResponse> luuBanNhap(@PathVariable Long idLichHen,
+            @RequestBody BanNhapKhamRequest request) {
+        return PhanHoiApi.ok(khamBenhService.luuBanNhap(NguoiDungHienTai.layIdTaiKhoan(), idLichHen, request),
+                "thanhCong.luuBanNhap");
+    }
+
+    @Operation(summary = "Bỏ bản nháp form khám của 1 lịch hẹn của tôi (không có bản nháp thì vẫn thành công). 404 nếu lịch"
+            + " hẹn không có hoặc không phải của tôi")
+    @DeleteMapping("/lich-hen/{idLichHen}/ban-nhap")
+    public PhanHoiApi<Void> xoaBanNhap(@PathVariable Long idLichHen) {
+        khamBenhService.xoaBanNhap(NguoiDungHienTai.layIdTaiKhoan(), idLichHen);
+        return PhanHoiApi.ok(null, "thanhCong.xoaBanNhap");
     }
 
     @Operation(summary = "Lịch sử sửa hồ sơ bệnh án của 1 lượt khám (bác sĩ, thời điểm, lý do, phần đã đổi, nội dung trước /"
